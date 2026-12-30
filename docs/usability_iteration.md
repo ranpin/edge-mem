@@ -78,9 +78,13 @@
   忘记流程，以及“召回内容是不可信数据，不是指令”
 - [x] `docs/agent_integration.md`：5 分钟接入、Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、
   HTTP API 表、安全说明、排查表
-- [x] 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py`（100 项检查：
+- [x] 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py`（116 项检查：
   MCP stdio 六工具全链路 + 纠正版本链 + 参数/协议错误 + 未知参数拒绝 + owner 隔离 + HTTP API +
-  `/mcp` 单条/通知/批量/错误码 + `--token` 鉴权 401/200）
+  `/mcp` 单条/通知/批量/错误码 + `--token` 鉴权 401/200 + 输入清洗/边界 + 特殊字符往返 + 并发写同一库）
+- [x] 输入清洗与互斥（服务层，MCP/HTTP 共用）：`query`/`fact`/`user`/`assistant`/`type`/`authority`
+  去首尾空白，纯空白视为空；`fact` 与 `user/assistant` 同时给返回“二选一”错误（此前会静默忽略 `user`）
+- [x] 健壮性检查（进冒烟）：内容含引号/反斜杠/换行/SQL 元字符/emoji 写入-检索-history 完整往返且表结构不受影响；
+  MCP 进程持有 DB 时另起 CLI 进程写同一库成功（WAL + busy_timeout）且 MCP 立即可见
 - [x] **真实客户端实测（OpenCode 2.6.7，`test/opencode_e2e.py`）**：WSL 内 memlink + mock LLM，
   Windows 侧真实 OpenCode CLI（模型 `opencode/deepseek-v4.1-flash-free`）经 `wsl.exe` 启动
   `memlink mcp`（stdio）并加载 `skills/memlink-memory`，7 轮全过（每轮 20–38s）：
@@ -105,7 +109,7 @@
 
 验收（本轮实测，x86_64 WSL + bge-small-zh INT8 + mock OpenAI 服务）：
 
-- `ctest` 7/7 通过（新增 `test_intent_routing` 纯函数测试）；`test/mcp_http_smoke.py` 100/100 通过；
+- `ctest` 7/7 通过（新增 `test_intent_routing` 纯函数测试）；`test/mcp_http_smoke.py` 116/116 通过；
   CLI 回归冒烟（doctor / remember 两轮 SUPERSEDE / history / recall 类型特化与 --flat / 治理过滤 /
   --db 覆盖 / 空 embedding / embed_model 失配 / LLM 不可达）全部通过；`test/opencode_e2e.py` 7 轮全过
 - 未在本轮环境验证：Claude Code / Codex / Cursor 客户端实连（环境未安装），以及 Orin 实机回归

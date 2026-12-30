@@ -321,6 +321,58 @@ def test_mcp_stdio(bin_path, config_path, db_path):
         check(st["total"] == 5 and st["valid"] == 3 and st["invalid"] == 2,
               "stats: total=5 valid=3 invalid=2")
         check(st["embed_model"] != "" and st["dim"] > 0, "stats 报告 embedding 模型与维度")
+
+        # --- 输入清洗 / 边界 ---
+        r = c.call("memory_remember", {"fact": "   \n\t "})
+        check(r["isError"] is True and "fact" in r["content"][0]["text"], "空白 fact → isError")
+        r = c.call("memory_search", {"query": "  \t "})
+        check(r["isError"] is True, "空白 query → isError")
+        r = c.call("memory_remember", {"fact": "甲", "user": "乙"})
+        check(r["isError"] is True and "二选一" in r["content"][0]["text"],
+              "fact 与 user 同时给 → isError（二选一）")
+        r = c.call("memory_remember", {"fact": "  裁掉首尾空白的事实  \n"})
+        check(r["isError"] is False and r["structuredContent"]["results"][0]["action"] == "CREATED",
+              "首尾空白裁掉后写入")
+        id_ws = r["structuredContent"]["results"][0]["id"]
+        r = c.call("memory_list", {"limit": 50, "type": " semantic "})
+        check(r["isError"] is False and r["structuredContent"]["count"] >= 1,
+              "type 参数首尾空白容忍")
+        r = c.call("memory_forget", {"id": id_ws})
+        check(r["isError"] is False, "清理空白测试记录")
+
+        # --- 特殊字符 / 换行 / SQL 元字符完整往返 ---
+        weird = ("用户备注：双引号\"x\"、单引号'、反斜杠\\、换行\n第二行、"
+                 "SQL '); DROP TABLE memory;--、emoji 🚗、制表\t。")
+        r = c.call("memory_remember", {"fact": weird})
+        check(r["isError"] is False and r["structuredContent"]["results"][0]["action"] == "CREATED",
+              "特殊字符/换行/SQL 元字符 fact 写入成功")
+        id_weird = r["structuredContent"]["results"][0]["id"]
+        r = c.call("memory_search", {"query": "用户备注 引号 换行", "top_k": 10})
+        check(any(m["content"] == weird for m in r["structuredContent"]["items"]),
+              "特殊字符内容完整往返（引号/反斜杠/换行/SQL 元字符/emoji）")
+        r = c.call("memory_history", {"id": id_weird})
+        check(r["structuredContent"]["count"] == 1
+              and r["structuredContent"]["items"][0]["content"] == weird,
+              "history 读回内容一致")
+        st2 = c.call("memory_stats", {})
+        check(st2["isError"] is False and st2["structuredContent"]["total"] == 6,
+              "SQL 元字符未破坏表结构（stats 正常，total=6）")
+        c.call("memory_forget", {"id": id_weird})
+
+        # --- 多进程并发：MCP 进程持有 DB 时，另起 CLI 进程写同一库 ---
+        cli = subprocess.run(
+            [bin_path, "ingest", "CLI 并发写入的事实", "--config", config_path, "--db", db_path,
+             "--owner", "alice", "--scope", "private", "--json"],
+            capture_output=True, text=True, encoding="utf-8", timeout=90)
+        check(cli.returncode == 0, "MCP 持库时另起 CLI 写入同一 DB 成功（WAL + busy_timeout）")
+        r = c.call("memory_list", {"limit": 50})
+        check(any(m["content"] == "CLI 并发写入的事实" for m in r["structuredContent"]["items"]),
+              "MCP 进程立即可见 CLI 写入")
+        r = c.call("memory_search", {"query": "CLI 并发写入"})
+        check(any(m["content"] == "CLI 并发写入的事实" for m in r["structuredContent"]["items"]),
+              "MCP 检索命中 CLI 写入的记忆")
+        check(all(m["owner"] == "alice" for m in r["structuredContent"]["items"]),
+              "CLI 写入的 owner 与 MCP 服务绑定一致（alice）")
     finally:
         rc = c.close()
     check(rc == 0, "stdio 关闭 stdin 后进程正常退出 0")
@@ -429,6 +481,10 @@ def test_http(bin_path, config_path, db_path, port):
         # 错误路径
         status, body, _ = http_json(base + "/v1/recall", "POST", {})
         check(status == 400 and "query" in body["error"], "recall 缺 query → 400")
+        status, body, _ = http_json(base + "/v1/recall", "POST", {"query": "  \t "})
+        check(status == 400 and "query" in body["error"], "recall 空白 query → 400")
+        status, body, _ = http_json(base + "/v1/remember", "POST", {"fact": "x", "user": "y"})
+        check(status == 400 and "二选一" in body["error"], "remember fact 与 user 同时给 → 400")
         status, body, _ = http_json(base + "/v1/recall", "POST",
                                     {"query": "x", "top_k": 999})
         check(status == 400, "recall top_k 越界 → 400")

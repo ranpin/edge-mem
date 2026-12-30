@@ -1,11 +1,21 @@
 #include "app/common/MemlinkService.h"
 
 #include <algorithm>
+#include <cctype>
 #include <iomanip>
 #include <optional>
 #include <sstream>
 
 namespace {
+
+// 去掉首尾空白（ASCII 空白）；"   " 不算有效内容
+std::string trimCopy(const std::string& s) {
+    size_t b = 0;
+    size_t e = s.size();
+    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+    return s.substr(b, e - b);
+}
 
 Json::Value memoryJson(const Memory& m, bool withScore) {
     Json::Value j(Json::objectValue);
@@ -83,7 +93,8 @@ std::string MemlinkService::context(const std::vector<Memory>& hits) const {
 }
 
 Json::Value MemlinkService::search(const SearchParams& p, ServiceError& err) {
-    if (p.query.empty()) {
+    const std::string query = trimCopy(p.query);
+    if (query.empty()) {
         err = ServiceError::fail(400, "query 不能为空");
         return Json::Value(Json::objectValue);
     }
@@ -91,10 +102,11 @@ Json::Value MemlinkService::search(const SearchParams& p, ServiceError& err) {
         err = ServiceError::fail(400, "top_k 需在 1..50 之间");
         return Json::Value(Json::objectValue);
     }
+    const std::string typeName = trimCopy(p.type);
     std::optional<MemoryType> type;
-    if (!p.type.empty()) {
+    if (!typeName.empty()) {
         MemoryType t;
-        if (!memoryTypeFromName(p.type, t)) {
+        if (!memoryTypeFromName(typeName, t)) {
             err = ServiceError::fail(400, "type 只能是 semantic / episodic / procedural");
             return Json::Value(Json::objectValue);
         }
@@ -105,13 +117,13 @@ Json::Value MemlinkService::search(const SearchParams& p, ServiceError& err) {
     const GovernanceFilter gov = rt_.gov();
     const bool typed = p.typed && !type.has_value();
     std::vector<Memory> hits = typed
-        ? mem.recallTyped(p.query, p.topK, p.includeHistory, gov)
-        : mem.recall(p.query, p.topK, type, p.includeHistory, gov);
+        ? mem.recallTyped(query, p.topK, p.includeHistory, gov)
+        : mem.recall(query, p.topK, type, p.includeHistory, gov);
 
     Json::Value out(Json::objectValue);
-    out["query"] = p.query;
+    out["query"] = query;
     out["typed"] = typed;
-    if (typed) out["intent"] = memoryTypeName(MemoryStore::detectQueryIntent(p.query));
+    if (typed) out["intent"] = memoryTypeName(MemoryStore::detectQueryIntent(query));
     out["count"] = static_cast<int>(hits.size());
     Json::Value items(Json::arrayValue);
     for (const auto& m : hits) items.append(memoryJson(m, true));
@@ -121,7 +133,11 @@ Json::Value MemlinkService::search(const SearchParams& p, ServiceError& err) {
 }
 
 Json::Value MemlinkService::remember(const RememberParams& p, ServiceError& err) {
-    const std::string authority = p.authority.empty() ? "asserted" : p.authority;
+    const std::string fact = trimCopy(p.fact);
+    const std::string user = trimCopy(p.user);
+    const std::string assistant = trimCopy(p.assistant);
+    const std::string typeName = trimCopy(p.type);
+    const std::string authority = trimCopy(p.authority).empty() ? "asserted" : trimCopy(p.authority);
     if (!validAuthority(authority)) {
         err = ServiceError::fail(400, "authority 只能是 asserted / observed / inferred");
         return Json::Value(Json::objectValue);
@@ -130,13 +146,17 @@ Json::Value MemlinkService::remember(const RememberParams& p, ServiceError& err)
     MemorySystem& mem = rt_.mem();
     Json::Value out(Json::objectValue);
 
-    if (!p.fact.empty()) {
+    if (!fact.empty() && (!user.empty() || !assistant.empty())) {
+        err = ServiceError::fail(400, "fact 与 user/assistant 只能二选一");
+        return out;
+    }
+    if (!fact.empty()) {
         MemoryType t = MemoryType::Semantic;
-        if (!p.type.empty() && !memoryTypeFromName(p.type, t)) {
+        if (!typeName.empty() && !memoryTypeFromName(typeName, t)) {
             err = ServiceError::fail(400, "type 只能是 semantic / episodic / procedural");
             return out;
         }
-        IngestResult r = mem.ingest(p.fact, t, rt_.owner(), rt_.scope(), authority, p.session, 0);
+        IngestResult r = mem.ingest(fact, t, rt_.owner(), rt_.scope(), authority, p.session, 0);
         out["ok"] = (r.action != MemoryAction::Failed);
         out["mode"] = "ingest";
         Json::Value results(Json::arrayValue);
@@ -148,12 +168,12 @@ Json::Value MemlinkService::remember(const RememberParams& p, ServiceError& err)
         return out;
     }
 
-    if (p.user.empty() && p.assistant.empty()) {
+    if (user.empty() && assistant.empty()) {
         err = ServiceError::fail(400, "需要 fact，或 user/assistant 对话内容");
         return out;
     }
 
-    RememberResult rr = mem.remember(p.user, p.assistant, rt_.owner(), rt_.scope(),
+    RememberResult rr = mem.remember(user, assistant, rt_.owner(), rt_.scope(),
                                      authority, p.session, 0);
     out["ok"] = rr.ok;
     out["mode"] = "extract";
@@ -195,10 +215,11 @@ Json::Value MemlinkService::history(int id, ServiceError& err) {
 
 Json::Value MemlinkService::list(const std::string& type, bool includeInvalid, int limit,
                                  ServiceError& err) {
+    const std::string typeName = trimCopy(type);
     std::optional<MemoryType> filter;
-    if (!type.empty()) {
+    if (!typeName.empty()) {
         MemoryType t;
-        if (!memoryTypeFromName(type, t)) {
+        if (!memoryTypeFromName(typeName, t)) {
             err = ServiceError::fail(400, "type 只能是 semantic / episodic / procedural");
             return Json::Value(Json::objectValue);
         }

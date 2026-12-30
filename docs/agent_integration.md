@@ -61,6 +61,10 @@ memlink mcp [--config PATH] [--db PATH] [--owner user] [--scope private|shared]
 所有工具都返回 MCP 标准的 `content`（给模型看的文本）+ `structuredContent`（结构化 JSON）+
 `isError`。参数错误/越权/业务失败以 `isError: true` + 错误文本返回；未知工具或非法请求走 JSON-RPC error。
 
+输入规则（MCP 与 HTTP 共用）：字符串参数去首尾空白、纯空白视为空；`fact` 与 `user/assistant`
+只能二选一（同时给会报错）；未知参数会被拒绝并列出可用参数；`type` 只能是
+`semantic|episodic|procedural`，`authority` 只能是 `asserted|observed|inferred`。
+
 ### Claude Code
 
 ```bash
@@ -273,7 +277,7 @@ curl -s -X POST http://127.0.0.1:8787/v1/remember \
 python3 test/mcp_http_smoke.py --bin build/memlink \
   --embedding-model /opt/models/bge-small-zh/model_int8.onnx \
   --tokenizer /opt/models/bge-small-zh/tokenizer.json
-# 全部通过: 100 项检查
+# 全部通过: 116 项检查
 ```
 
 真实客户端行为（agent 是否主动加载 Skill、选对工具、正确纠正/回溯/忘记、会不会被记忆里的
