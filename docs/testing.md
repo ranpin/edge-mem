@@ -99,7 +99,7 @@ python3 bench/bench_metrics.py --bin build/edge-mem \
 #       serve RSS 与 /v1/recall（空库/1k/10k）、/v1/ingest 直写、MCP stdio 启动/检索延迟
 ```
 
-实测数字与口径见 README「存储占用与性能（实测）」。需 Release 构建（`-DCMAKE_BUILD_TYPE=Release`）与本地 embedding 模型，不需要 LLM/GPU。
+实测数字与口径见 docs/performance.md（README 摘要）。需 Release 构建（`-DCMAKE_BUILD_TYPE=Release`）与本地 embedding 模型，不需要 LLM/GPU。
 
 > `test/mcp_http_smoke.py` 需要 Python 3（仅标准库）与可用的 embedding 模型/分词器；
 > 不需要 llama-server。真实客户端（Claude Code / Codex / Cursor / OpenCode）接入步骤见 [agent_integration.md](agent_integration.md)。

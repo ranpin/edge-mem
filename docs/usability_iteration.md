@@ -175,7 +175,7 @@
   - `QwenAPI::chat_completion` 在**未配置任何 LLM**（无 `local_url`、无 `DASHSCOPE_API_KEY`/`[api] key`）时
     直接返回 `Error: LLM 未配置…`，不再向 DashScope 发空 key 请求等 ~200 ms 超时：无 LLM 时
     `ingest` 模糊带回退延迟 206 ms → **29 ms**（消解器照常回退 CREATE）；顺带补上从环境变量/配置读 key
-- [x] 存储占用与性能实测并写入 README「存储占用与性能（实测）」：打包体积（`edge-mem` 0.60 MiB stripped、
+- [x] 存储占用与性能实测并写入 docs/performance.md（README 摘要）：打包体积（`edge-mem` 0.60 MiB stripped、
   ORT 33.2 MiB、INT8 模型 22.8 MiB、最小运行集约 57 MiB）、DB 约 4.1 KiB/条（24 KiB 空库、1k=3.98 MiB、
   10k=39.6 MiB）、常驻 RSS 72–77 MiB、CLI 冷启动 330 ms、HTTP recall p50（1k 22–30 ms / 10k 143–186 ms）、
   直写 ingest p50 29 ms、import 10.6–11.2 ms/条。可复现脚本：`bench/bench_metrics.py`
