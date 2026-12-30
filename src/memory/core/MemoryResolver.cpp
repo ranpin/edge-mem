@@ -1,5 +1,6 @@
 #include "memory/core/MemoryResolver.h"
 #include "infra/llm/QwenAPI.h"
+#include "infra/storage/ConfigManager.h"
 #include <json/json.h>
 #include <algorithm>
 #include <sstream>
@@ -41,9 +42,9 @@ bool extractActionJson(const std::string& text, std::string& action, int& target
     return false;
 }
 
-// System-2 用的模型名：刻意不含 "omni"（QwenAPI 见到 omni 会切流式解析）。
-// llama-server 实际忽略该名、只用已加载的模型，这里只为避开流式分支。
-constexpr const char* kSystem2Model = "qwen3-4b";
+// System-2 模型名从配置读取（[api] llm_model，默认 qwen3-4b）：llama-server 忽略该名、
+// 只用已加载的模型；Ollama/vLLM 等 OpenAI 兼容服务按它选模型。名字刻意不含 "omni"
+// （QwenAPI 见到 omni 会切流式解析），换模型时也不要选名字带 omni 的。
 
 }  // namespace
 
@@ -95,7 +96,8 @@ void MemoryResolver::applyAuthorityGate(ResolveDecision& d, const Memory& target
 
 ResolveDecision MemoryResolver::resolve(const std::string& candidate, MemoryType type,
                                         const std::string& authority,
-                                        const std::string& sourceImage) {
+                                        const std::string& sourceImage,
+                                        std::vector<float>* outEmbedding) {
     ResolveDecision d;
     if (candidate.empty()) {
         d.action = MemoryAction::Failed;
@@ -104,6 +106,7 @@ ResolveDecision MemoryResolver::resolve(const std::string& candidate, MemoryType
     }
 
     const std::vector<float> emb = store_.embedText(candidate);
+    if (outEmbedding && !emb.empty()) *outEmbedding = emb;   // 供 ingest 落库复用，避免重复 embed
     if (emb.empty()) {
         d.action = MemoryAction::Failed;
         d.reason = "embedding failed";
@@ -178,9 +181,10 @@ ResolveDecision MemoryResolver::runSystem2(const std::string& candidate,
         return d;
     }
 
+    ConfigManager& cfg = ConfigManager::getInstance();
     std::ostringstream p;
-    p << "/no_think\n"
-      << "你是端侧记忆系统的消解器。判断「候选记忆」相对「已有相似记忆」应执行哪种操作，只能四选一：\n"
+    if (cfg.getNoThink()) p << "/no_think\n";   // Qwen3 系列关思考；[api] no_think=0 可关掉此前缀
+    p << "你是端侧记忆系统的消解器。判断「候选记忆」相对「已有相似记忆」应执行哪种操作，只能四选一：\n"
       << "- UPDATE：候选**补充了新的具体细节**（如新的数值/地点/时间/子类/步骤），信息量更大，且**没有改变**已有记忆里的任何值。\n"
       << "- SUPERSEDE：候选**改变或推翻了**已有记忆里的某个值（如颜色/地址/日期/数值/状态/路线换成新的），新旧不能同时成立。\n"
       << "- REINFORCE：候选与已有记忆**说的是同一件事**，只是换种说法，或是信息更少的版本；**没有任何新的具体细节**。\n"
@@ -195,7 +199,7 @@ ResolveDecision MemoryResolver::runSystem2(const std::string& candidate,
       << "target_id 为被操作的已有记忆 id；NOOP 或无合适目标时填 0。";
 
     QwenChatCompletionRequest req;
-    req.model = kSystem2Model;
+    req.model = cfg.getLlmModel();
     req.messages.push_back(QwenMessage{"user", p.str(), {}});
     req.temperature = 0.0f;
     req.top_p = 1.0f;
@@ -251,7 +255,8 @@ IngestResult MemoryResolver::ingest(const std::string& candidate, MemoryType typ
                                     const std::string& authority,
                                     const std::string& sourceSession, int sourceTurn,
                                     const std::string& sourceImage) {
-    const ResolveDecision d = resolve(candidate, type, authority, sourceImage);
+    std::vector<float> candEmb;
+    const ResolveDecision d = resolve(candidate, type, authority, sourceImage, &candEmb);
 
     IngestResult r;
     r.similarity = d.similarity;
@@ -267,7 +272,8 @@ IngestResult MemoryResolver::ingest(const std::string& candidate, MemoryType typ
             // 被 authority 闸门拦下的候选也走这里：入库但不建取代关系，两条并存。
             IngestResult created = store_.ingestText(candidate, type, owner, scope,
                                                      authority, sourceSession, sourceTurn,
-                                                     /*validFrom=*/"", sourceImage);
+                                                     /*validFrom=*/"", sourceImage,
+                                                     candEmb.empty() ? nullptr : &candEmb);
             created.similarity = d.similarity;
             created.usedLlm = d.usedLlm;
             created.blockedByAuthority = d.blockedByAuthority;

@@ -1,6 +1,7 @@
 #include "app/cockpit/CockpitAssistant.h"
 #include "memory/api/MemorySystem.h"
 #include "infra/llm/QwenAPI.h"
+#include "infra/storage/ConfigManager.h"
 #include <json/json.h>
 #include <fstream>
 #include <sstream>
@@ -9,12 +10,10 @@
 #include <filesystem>
 #include <cctype>
 
-// 生成回复用的模型名：刻意不含 "omni"（QwenAPI 见到 omni 会切流式解析）。
-// llama-server 实际忽略该名、只用已加载的 qwen3-4b，这里只为避开流式分支。
+// 生成回复 / VLM 的模型名来自配置：[api] llm_model（默认 qwen3-4b）与 [api] vlm_model（默认 qwen3vl）。
+// llama-server 忽略该名、只用已加载的模型；Ollama/vLLM 等按它选模型。默认名刻意不含 "omni"
+// （QwenAPI 见到 omni 会切流式解析），换模型时也不要选名字带 omni 的。
 namespace {
-constexpr const char* kChatModel = "qwen3-4b";
-// Q9：VLM 模型名，同样刻意不含 "omni"。llama-server 忽略该名、只用已加载的 Qwen3-VL。
-constexpr const char* kVlmModel = "qwen3vl";
 
 // Q9：受约束 caption prompt（V4 持久状态式，2026-10-25 在 dog 上对 4 个变体实测选定）。
 //   解决 docs/q9_multimodal_plan.md §4 记录的张力，并修掉一个更深的坑：
@@ -222,8 +221,8 @@ std::vector<Memory> CockpitAssistant::recallForDriver(const std::string& query, 
 std::string CockpitAssistant::buildPrompt(const std::vector<Memory>& recalled,
                                           const std::string& query) {
     std::ostringstream p;
-    p << "/no_think\n"
-      << "你是车载座舱语音助手。根据【已知记忆】和驾驶员的话，自然、简短地回应。\n"
+    if (ConfigManager::getInstance().getNoThink()) p << "/no_think\n";   // Qwen3 系列关思考（[api] no_think=0 可关）
+    p << "你是车载座舱语音助手。根据【已知记忆】和驾驶员的话，自然、简短地回应。\n"
       << "规则：\n"
       << "1. 驾驶员提问时：只依据【已知记忆】回答，记忆里没有的就说不知道或没权限，绝不编造，"
       << "也不要用无关记忆推测或假装能完成（如不知道地址就不要假装能导航）。\n"
@@ -280,7 +279,7 @@ CockpitAssistant::TurnResult CockpitAssistant::respond(const std::string& userTe
     // 生成回复（本地 LLM）
     {
         QwenChatCompletionRequest req;
-        req.model = kChatModel;
+        req.model = ConfigManager::getInstance().getLlmModel();
         req.temperature = 0.7f;
         req.top_p = 0.9f;
         req.max_tokens = 256;
@@ -322,7 +321,7 @@ CockpitAssistant::TurnResult CockpitAssistant::respond(const std::string& userTe
 std::string CockpitAssistant::vlmAsk(const std::string& prompt,
                                      const std::string& imageDataUrl) {
     QwenChatCompletionRequest req;
-    req.model = kVlmModel;
+    req.model = ConfigManager::getInstance().getVlmModel();
     req.temperature = 0.0f;
     req.top_p = 1.0f;
     req.max_tokens = 256;

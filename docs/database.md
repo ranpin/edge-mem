@@ -72,3 +72,7 @@ CREATE INDEX IF NOT EXISTS idx_memory_scope          ON memory(scope);
 ## 向量检索
 
 检索是对 `memory` 表中存储的 embedding 做**暴力余弦相似度**（`MemoryStore::searchByEmbedding`），未链接 FAISS。实测在 agent 记忆量级（1e3~1e4）下精确检索足够（0.79ms@1万条、recall 1.0），而 HNSW 建索引要 36s@10万条，故刻意不接 FAISS（连带不需要 Eigen3）。
+
+> 2026-12-30 起 `MemoryStore` 在首次向量检索时把整表 embedding 载入**常驻内存缓存**（写写穿同步 + 多进程
+> `PRAGMA data_version` 检测重建），SQLite 仍是持久化真相源；10k 条 HTTP recall p50 从 143–186 ms 降到 38.6 ms，
+> 代价约 +2 KiB/条常驻内存。表结构与 schema 未变。

@@ -1,6 +1,8 @@
 #include <vector>
 #include <string>
 #include "infra/storage/ConfigManager.h"
+#include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -8,6 +10,25 @@
 
 // 静态成员初始化
 ConfigManager* ConfigManager::instance = nullptr;
+
+namespace {
+
+// 端侧模型/分词器路径：相对路径先按 CWD 解析（保持原语义），找不到再相对 config.ini 所在目录解析。
+// 这样打包后的 `config.ini` 可以写 models/model_int8.onnx，无论从哪个目录启动都能找到（打包布局用）。
+std::string resolveEdgeAssetPath(const std::string& raw, const std::string& configDir) {
+    if (raw.empty()) return raw;
+    const std::filesystem::path p(raw);
+    std::error_code ec;
+    if (p.is_absolute()) return raw;
+    if (std::filesystem::exists(p, ec)) return raw;
+    if (!configDir.empty()) {
+        const std::filesystem::path alt = std::filesystem::path(configDir) / p;
+        if (std::filesystem::exists(alt, ec)) return alt.lexically_normal().string();
+    }
+    return raw;
+}
+
+}  // namespace
 
 ConfigManager::ConfigManager(const std::string& configFile) : configFile(configFile) {
     // 配置文件查找：显式 EDGE_MEM_CONFIG 优先且只认它；否则兼容原有相对路径查找
@@ -119,6 +140,45 @@ std::string ConfigManager::getConfigDir() const {
     return configFile.substr(0, pos);
 }
 
+// 布尔型配置值："0"/"false"/"off"/"no"（不区分大小写）为 false，其余（含缺省）为 true
+static bool configFlag(const std::string& v, bool def) {
+    if (v.empty()) return def;
+    std::string s = v;
+    for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (s == "0" || s == "false" || s == "off" || s == "no") return false;
+    if (s == "1" || s == "true" || s == "on" || s == "yes") return true;
+    return def;
+}
+
+std::string ConfigManager::getLlmModel() const {
+    const std::string v = getConfig("api.llm_model", "qwen3-4b");
+    return v.empty() ? "qwen3-4b" : v;
+}
+
+std::string ConfigManager::getVlmModel() const {
+    const std::string v = getConfig("api.vlm_model", "qwen3vl");
+    return v.empty() ? "qwen3vl" : v;
+}
+
+bool ConfigManager::getNoThink() const {
+    return configFlag(getConfig("api.no_think", "1"), true);
+}
+
+bool ConfigManager::getExtractNoThink() const {
+    return configFlag(getConfig("api.extract_no_think", "0"), false);
+}
+
+int ConfigManager::getEnableThinking() const {
+    const std::string v = getConfig("api.enable_thinking", "");
+    if (v.empty()) return -1;
+    std::string s = v;
+    for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (s == "auto") return -1;
+    if (s == "0" || s == "false" || s == "off" || s == "no") return 0;
+    if (s == "1" || s == "true" || s == "on" || s == "yes") return 1;
+    return -1;
+}
+
 int ConfigManager::getApiTimeoutSeconds() const {
     const std::string v = getConfig("api.timeout_sec", "120");
     try {
@@ -222,11 +282,11 @@ void ConfigManager::setMultimodalModelName(const std::string& modelName) {
 
 // 端侧推理配置（仅 EDGE_MEM_ENABLE_EDGE 构建使用）
 std::string ConfigManager::getEdgeEmbeddingModelPath() const {
-    return getConfig("edge.embedding_model_path", "");
+    return resolveEdgeAssetPath(getConfig("edge.embedding_model_path", ""), getConfigDir());
 }
 
 std::string ConfigManager::getEdgeTokenizerPath() const {
-    return getConfig("edge.tokenizer_path", "");
+    return resolveEdgeAssetPath(getConfig("edge.tokenizer_path", ""), getConfigDir());
 }
 
 int ConfigManager::getEdgeEmbeddingThreads() const {

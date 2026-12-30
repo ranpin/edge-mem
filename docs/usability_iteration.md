@@ -196,6 +196,27 @@
 - **存储/性能指标**：README 新增「存储占用与性能（实测）」，脚本 `bench/bench_metrics.py` 可复现。
   实测中发现并修复：`import` 重复检测 O(N²)→内存索引（1 万条导入 388 s→112 s）；
   `QwenAPI` 未配置 LLM 时快速失败（直写回退 206 ms→29 ms）。
+- **第二轮性能优化（>50%，功能不变）**：
+  - `MemoryStore` 增加 embedding 常驻内存缓存（首次检索载入整表；本连接写入就地写穿同步；其它进程写同一库
+    靠 `PRAGMA data_version` 检测后重建）；`recall`/`searchByEmbedding` 语义与逐行 SQL 版完全一致
+  - `MemoryResolver::resolve` 把候选 embedding 回填给 `ingestText` 复用，写入只算一次向量
+  - 实测（x86_64 WSL Release，1k/10k 库）：HTTP recall top-4 p50 **22–30→9.1 ms**（1k）、
+    **143–186→38.6 ms**（10k）；直写 ingest p50 **29→11.1 ms**；MCP `memory_search` p50 **24–39→8.2 ms**；
+    代价：常驻 RSS 10k 条 +27 MiB（73→101 MiB，约 +2 KiB/条）。`ctest` 7/7 / MCP 116 / CLI 86 全过。
+- **打包**：`scripts/package.sh` 一键出最小运行包（Release+strip+ORT 库+模型+相对路径 config + 启动包装脚本）：
+  解压 57.0 MiB → `.tar.xz` **22.16 MiB（−61.1%）** / `.tar.gz` ≈26.6 MiB（−53%）；已解压到异目录验证
+  `doctor`/`ingest`/`recall`。`ConfigManager` 支持端侧模型/分词器相对 `config.ini` 目录解析（打包布局用）。
+- **模型可替换（只改配置）**：新增 `[api] llm_model`（默认 qwen3-4b）、`vlm_model`（默认 qwen3vl）、
+  `no_think`（消解/座舱 `/no_think` 前缀）、`extract_no_think`（提取提示前缀）、`enable_thinking`
+  （`auto`/0/1 → 请求体 `chat_template_kwargs.enable_thinking`）；提取/消解/座舱/诊断全部走配置。
+  真实小模型实测（llama.cpp b13815 + GGUF Q4_K_M，x86_64 4 线程）：
+  - Qwen3.5-0.8B（0.54 GB，`enable_thinking=0, no_think=0`）：`extract` 5–7 s、`remember` 5–13 s 可跑通，
+    但把两条事实合并成 1 条、纠错轮 UPDATED 错目标且漏“搬到上海”——链路可用、质量弱于 4B 微调
+  - Qwen3-0.6B（0.48 GB）：`/no_think` 下提取返回 `[]`；开思考能出 JSON 但见过错误 JSON/中英混杂/误译，
+    System-2 偶发解析失败回退 CREATE —— 不建议依赖其提取/消解；只用 fact 直写/检索时不必配 LLM
+  - 不配 LLM 仍是比 0.6B 更省的选择；4B 微调仍是默认推荐
+- **许可证**：代码许可由 MIT 改为 **PolyForm Noncommercial License 1.0.0（禁止商业使用）**；
+  `LICENSE` 全文 + `Required Notice` 行、README「许可与致谢」同步（含“早期 MIT 版本不追溯 / legacy 第三方保留原许可”说明）。
 
 ## 明确不做（避免复杂度膨胀）
 

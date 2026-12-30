@@ -51,9 +51,11 @@ public:
     // sourceImage = 视觉来源帧路径——**非空时同图批次内的记忆不参与比对**：同一张图
     // 拆出的多条事实是同一时刻的互补观察，不应互相取代（q9_multimodal_plan.md §8.6
     // 问题 1：实测「车内安装了儿童安全座椅」被同图的「座椅上贴有TAKTRA标签」作废）。
+    // outEmbedding 非空时回填候选文本的 embedding（ingest 落库时复用，避免同一文本算两遍向量）。
     ResolveDecision resolve(const std::string& candidate, MemoryType type,
                             const std::string& authority = "asserted",
-                            const std::string& sourceImage = "");
+                            const std::string& sourceImage = "",
+                            std::vector<float>* outEmbedding = nullptr);
 
     // 消解 + 落库。sourceImage = Q9 视觉来源帧路径（caption-then-embed 的溯源附件）。
     IngestResult ingest(const std::string& candidate, MemoryType type,

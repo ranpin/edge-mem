@@ -96,11 +96,24 @@
 | CLI 回归冒烟 | `python3 test/cli_smoke.py --bin build/edge-mem` | **86/86** |
 | 真实客户端（OpenCode 2.6.7） | `python3 test/opencode_e2e.py --opencode ... --project ... --model ...` | **7/7 轮**（改名为 memlink 时实测；改为 edge-mem 后验证连接 `mcp connected server=edge-mem tools=6`，7 轮完整重跑因免费模型配额 429 暂缓） |
 | 存储/性能基准 | `python3 bench/bench_metrics.py --bin build/edge-mem` | 见 README「存储占用与性能（实测）」 |
-| 真实 LLM（qwen3-4b） | — | 未在本轮环境验证（只有 mock） |
+| 真实小模型（llama.cpp b13815） | Qwen3-0.6B / Qwen3.5-0.8B Q4_K_M | 已实跑：0.6B 可用但提取质量不稳；3.5-0.8B 需 `enable_thinking=0`，链路跑通、质量弱于 4B |
+| 真实 LLM（qwen3-4b 微调） | — | 未在本轮环境验证（只有 mock）；Orin 历史实测见设计文档 |
 | Orin（aarch64）实机 | — | 未回归（当前无 Orin）；合并前需在 Orin 跑 `ctest` + 两个冒烟脚本 + 座舱 demo |
 | Claude Code / Codex / Cursor 实连 | — | 未安装；OpenCode 已实测 |
 
-## 7. 明确不做 / 暂缓（避免复杂度膨胀）
+## 7. 第二轮优化、打包、模型与许可（2026-12-30）
+
+| 需求 | 状态 | 入口 / 实现 | 验证 |
+|---|---|---|---|
+| 检索加速：embedding 常驻内存缓存 + 写穿同步 + 多进程 `data_version` 失效检测 | [x] | `MemoryStore`（`ensureEmbCache` / `cacheSyncRow` / `cacheEraseRow`） | `ctest` 7/7 + MCP 116 + CLI 86；基准：recall 1k 22–30→9.1 ms、10k 143–186→38.6 ms（p50） |
+| 写入加速：消解阶段 embedding 复用（只算一次向量） | [x] | `MemoryResolver::resolve(..., outEmbedding)` → `MemoryStore::ingestText(..., precomputedEmb)` | ingest p50 29→11.1 ms |
+| 打包脚本 + 压缩分发（>50% 体积减少） | [x] | `scripts/package.sh` → `.tar.xz` **22.16 MiB（−61.1%）** / `.tar.gz` ≈26.6 MiB；解压 57.0 MiB | 解压到异目录跑通 doctor/ingest/recall |
+| 包内相对路径（模型/分词器相对 config 目录解析） | [x] | `ConfigManager::resolveEdgeAssetPath` | 打包验证（cwd=/tmp） |
+| 模型只改配置替换：`llm_model`/`vlm_model`/`no_think`/`extract_no_think`/`enable_thinking` | [x] | `ConfigManager`、`MemoryExtractor`、`MemoryResolver`、`CockpitAssistant`、`QwenAPI` | 真实 llama-server + Qwen3-0.6B / Qwen3.5-0.8B 实测（见 README 模型章节）；mock 冒烟全过 |
+| 小模型补齐：Qwen3-0.6B（0.48GB）与 Qwen3.5-0.8B（0.54GB）接入与实测 | [x] | 文档 + 配置；无需改代码 | 链路可跑通；质量低于 4B 微调（如实记录，不推荐替代 4B 做提取/消解） |
+| 许可证：禁止商用 | [x] | `LICENSE` = PolyForm Noncommercial 1.0.0（含 Required Notice）；README 同步 | 文本核对；历史 MIT 版本不追溯；legacy 第三方保留原许可 |
+
+## 8. 明确不做 / 暂缓（避免复杂度膨胀）
 
 - 不引入图数据库、不接 FAISS（1e3–1e4 暴力余弦足够）
 - 不重写 core 数据结构、不改消解阈值与类型打分

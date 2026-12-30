@@ -5,6 +5,7 @@
 #include <vector>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 
 class StorageManager;
 class TextEmbeddingGenerator;
@@ -105,7 +106,10 @@ public:
                             const std::string& sourceSession = "",
                             int sourceTurn = 0,
                             const std::string& validFrom = "",
-                            const std::string& sourceImage = "");   // Q9：视觉来源帧路径
+                            const std::string& sourceImage = "",     // Q9：视觉来源帧路径
+                            // 可选：调用方已算好的 embedding（消解器 resolve 时算过一次，落库复用，
+                            // 避免同一段文本算两遍向量）；nullptr/空 则内部重新 embed。
+                            const std::vector<float>* precomputedEmb = nullptr);
 
     // ---- 检索 ----
     // gov 为治理过滤器（Q7）：默认空 = 不过滤，向后兼容。
@@ -173,6 +177,29 @@ private:
     std::string initError_;
 
     std::vector<float> embed(const std::string& text);
+
+    // ---- 检索加速：embedding 常驻内存缓存 ----
+    // 第一次向量检索时把整表（元数据 + 向量）载入内存，之后 searchByEmbedding 只在内存里
+    // 过滤 + 余弦，不再逐行读 SQLite BLOB / 反序列化 / 分配字符串。结果与逐行 SQL 版完全一致
+    // （同一 cosineSim、过滤条件、id 顺序）。
+    // 一致性：本连接的写操作（ingest/update/remove/supersede/reinforce）就地同步对应缓存项；
+    // 其它进程对同一库的写入通过 `PRAGMA data_version` 检测（本连接自身提交不会改变它），
+    // 每次检索前检查、变化时整体重建 —— 多进程（如常驻 serve + CLI 并发写）也能立即看到。
+    // 代价：常驻内存 +≈2–2.5 KiB/条（10k 条约 +25 MB，见 README 指标）。
+    struct EmbCacheEntry {
+        Memory mem;                 // 行元数据（score 字段不使用；recall 后同步 access_count）
+        std::vector<float> emb;     // 反序列化后的向量
+    };
+    std::vector<EmbCacheEntry> embCache_;
+    std::unordered_map<int, size_t> embCacheIndex_;   // id → embCache_ 下标
+    bool embCacheValid_ = false;
+    long long embCacheDataVersion_ = -1;
+    void ensureEmbCache();          // 无缓存时构建；其它连接写入（data_version 变化）时重建
+    void cacheSyncRow(int id, const std::vector<float>* newEmb = nullptr);
+    void cacheEraseRow(int id);
+    void bumpCachedAccess(const std::vector<Memory>& hits);   // recall 后同步缓存里的 access_count
+    long long readDataVersion();
+    bool readEmbedding(int id, std::vector<float>& out);
 };
 
 #endif // MEMORY_STORE_H

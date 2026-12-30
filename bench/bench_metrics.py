@@ -79,9 +79,10 @@ def wait_http(url, timeout=60):
     return False
 
 
-def run(cmd, cwd=WORK, timeout=600):
+def run(cmd, cwd=None, timeout=600):
     t0 = time.perf_counter()
-    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    p = subprocess.run(cmd, cwd=cwd or WORK, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=timeout)
     return p, time.perf_counter() - t0
 
 
@@ -204,6 +205,7 @@ def main():
             dt, _ = http_json(base + "/v1/recall", "POST", {"query": queries[i % len(queries)], "top_k": 4})
             lat.append(dt)
         out["recall_ms"] = {"p50": round(pct(lat, 0.5), 2), "p95": round(pct(lat, 0.95), 2), "n": n_queries}
+        out["rss_after_recall_mb"] = round(rss_kb(proc.pid) / 1024, 1)   # 含 embedding 检索缓存
         if ingest_n:
             ing = []
             used_llm = 0

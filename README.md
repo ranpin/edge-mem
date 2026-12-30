@@ -54,14 +54,15 @@ edge-mem/
 │   ├── infra/            基础设施：embedding/（ONNX INT8）· llm/（llama-server 客户端）· storage/（SQLite）
 │   └── legacy/           旧 MIRIX 桌面代码（已移出构建，仅参考；第三方署名见 NOTICE）
 ├── skills/               edge-mem-memory/SKILL.md：教 agent 何时检索/记住/纠正/忘记（含安全规则）
-├── bench/                基准与评测脚本 + 语料/场景集/结果归档（一览表见 bench/README.md）
+├── scripts/              package.sh：一键打最小运行包（Release+strip+模型+ORT 库 → tar.xz，约 22 MiB）
+├── bench/                评测脚本 + bench_metrics.py（存储/性能基准）+ 语料/场景集/结果归档（见 bench/README.md）
 ├── test/                 C++ 闸门测试（Q1–Q7/Q9）+ 基础设施对拍 + mock LLM / CLI / OpenCode 冒烟脚本；v1 旧测试已移出构建
 ├── docs/                 文档 11 篇（见上表）+ demo 页 index.html（cockpit.html 为旧链接跳转兜底）
 │   └── frames/           demo 来源帧 + ATTRIBUTION.md（Commons 署名）
 ├── database/             SQLite 库文件目录（*.db 已 gitignore）
 ├── config.ini            配置：数据库路径 / [edge] 模型与分词器路径 / 本地 llama-server 地址
 ├── CMakeLists.txt        构建（-DEDGE_MEM_ENABLE_EDGE=ON 开端侧）
-└── LICENSE               MIT
+└── LICENSE               PolyForm Noncommercial 1.0.0（禁止商业使用；商业授权另行联系）
 ```
 
 ## 进展与计划
@@ -158,24 +159,33 @@ edge-mem remove --session old-session-123 --config config.ini         # 批量�
 > 即纯直写/检索路径）。共享主机负载有波动，延迟给多次测量范围。脚本：`bench/bench_metrics.py`（可复现，见下）。
 > Orin（Jetson）上的历史实测口径另列在表后，本轮未在 Orin 上重测。
 
-### 打包体积（Release）
+### 打包体积与分发（Release）
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEDGE_MEM_ENABLE_EDGE=ON \
-      -DEDGE_MEM_ONNXRUNTIME_ROOT=/opt/onnxruntime
-cmake --build build -j8 --target edge-mem && strip build/edge-mem
-# 部署包 = build/edge-mem + libonnxruntime.so* + embedding 模型 + tokenizer.json + config.ini
+# 一条命令出最小运行包（Release + strip + 组装 + 压缩 + sha256）：
+scripts/package.sh --ort /opt/onnxruntime \
+  --model /opt/models/bge-small-zh/model_int8.onnx \
+  --tokenizer /opt/models/bge-small-zh/tokenizer.json
+# 产物：dist/edge-mem-linux-x86_64/（运行目录）与 dist/edge-mem-linux-x86_64.tar.xz
+# 包内含：edge-mem（启动包装脚本，自动设 LD_LIBRARY_PATH）+ bin/edge-mem + lib/libonnxruntime.so*
+#        + models/{model_int8.onnx,tokenizer.json} + config.ini（已填相对路径）+ database/
 ```
 
 | 组件 | 大小 | 说明 |
 |---|---|---|
-| `edge-mem` 可执行（strip 后 / 未 strip） | **0.60 MiB**（619 KiB）/ 0.67 MiB | CLI + `mcp` + `serve` 是同一个二进制 |
-| `libedge_mem_lib.a` | 0.93 MiB（955 KiB） | 静态库，供其他 C++ 应用嵌入（可选） |
+| `edge-mem` 可执行（strip 后 / 未 strip） | **0.60 MiB**（630 KB）/ 0.67 MiB | CLI + `mcp` + `serve` 是同一个二进制 |
+| `libedge_mem_lib.a` | 0.94 MiB（988 KB） | 静态库，供其他 C++ 应用嵌入（可选） |
 | `cockpit_assistant`（strip 后） | 0.53 MiB（547 KiB） | 座舱 demo 应用（可选） |
 | `libonnxruntime.so.1.32.0` | 33.2 MiB | ONNX Runtime 官方 release 动态库 |
 | `model_int8.onnx` + `tokenizer.json` | 22.8 MiB + 0.42 MiB | bge-small-zh INT8 embedding 模型与分词器 |
-| **最小运行集（不含 LLM / 系统库）** | **≈ 57 MiB** | `edge-mem` + ORT 库 + 模型 + tokenizer；sqlite3/curl/jsoncpp 用系统包 |
+| **最小运行集（解压后，不含 LLM / 系统库）** | **57.0 MiB** | `edge-mem` + ORT 库 + 模型 + tokenizer；sqlite3/curl/jsoncpp 用系统包 |
+| **分发包 `.tar.xz`（默认）** | **22.2 MiB（−61.1%）** | `scripts/package.sh` 产出；解压后即可运行（已在异目录验证 `doctor`/`ingest`/`recall`） |
+| 分发包 `.tar.gz`（`--format gz`） | ≈ 26.6 MiB（−53%） | 解压更快、体积略大 |
 | LLM（可选：对话提取 + System-2 消解） | 不计入上表 | `llama-server` + qwen3-4b-q4_k_m；Orin 上常驻 RSS 约 **8.7 GB**（[q9_multimodal_plan.md](docs/q9_multimodal_plan.md)）。不配 LLM 时 `fact` 直写、`recall`、`import`/`export`、`mcp`/`serve` 全部可用 |
+
+> 想继续压：本体已只剩 ORT 动态库（33.2 MiB）+ INT8 模型（22.8 MiB）两块硬成本。再减需要换更小的 embedding 模型
+> （如 bge-small-en 384 维或 0.3B 级模型，会改变向量维度/需重建库）或自行编译 ONNX Runtime 最小构建（只编所需算子，
+> 预计可再省 20 MiB+，属打包工程、非功能改动，未在本轮做）。
 
 ### 数据库占用（SQLite WAL）
 
@@ -193,25 +203,38 @@ cmake --build build -j8 --target edge-mem && strip build/edge-mem
 
 ### 性能（x86_64 WSL，Release）
 
-| 指标 | 实测 |
-|---|---|
-| `serve` / `mcp` 常驻进程 RSS（加载 embedding 后） | **72–77 MiB**（1k 库直写 100 条后 79 MiB） |
-| CLI 冷启动（`edge-mem stats`，进程启动 + 加载 ONNX + 开库） | **330 ms**（中位，3 次），峰值 RSS 74 MiB |
-| HTTP `POST /v1/recall` top-4，空库（≈ 查询 embedding + HTTP 往返） | p50 **5.5–14 ms** |
-| HTTP `POST /v1/recall` top-4 @ **1,000 条** | p50 **22–30 ms**，p95 27–45 ms |
-| HTTP `POST /v1/recall` top-4 @ **10,000 条** | p50 **143–186 ms**（4 次测量；主机高负载时 318 ms），p95 156–223 ms |
-| HTTP `POST /v1/ingest` 直写（embedding + 消解检索 + 写入；无可用 LLM） | p50 **29 ms**，p95 34 ms（1k 库，100 次） |
-| `edge-mem import`（JSON 解析 + 按当前模型重新 embedding + 单事务写库） | 1,000 条 **10.6 s**（10.6 ms/条）；10,000 条 **112 s**（11.2 ms/条，≈ 89 条/s） |
-| MCP stdio：spawn → `initialize` 完成 / `memory_search`（1k 库） | **0.29–0.48 s** / p50 **24–39 ms** |
-| CLI `recall` @ 10,000 条（冷启动 + 检索） | 0.53 s |
+| 指标 | 优化后实测 | 优化前 |
+|---|---|---|
+| `serve` / `mcp` 常驻进程 RSS（加载 embedding 后） | **73–76 MiB**（含缓存：1k 库首次检索后 75–76 MiB；10k 库首次检索后 **101 MiB**） | 72–77 MiB |
+| CLI 冷启动（`edge-mem stats`，进程启动 + 加载 ONNX + 开库） | **320 ms**（中位，3 次），峰值 RSS 74 MiB | 330 ms |
+| HTTP `POST /v1/recall` top-4，空库（≈ 查询 embedding + HTTP 往返） | p50 **5.5 ms** | 5.5–14 ms |
+| HTTP `POST /v1/recall` top-4 @ **1,000 条** | p50 **9.1 ms**，p95 10.7 ms | p50 22–30 ms（**−60~70%**） |
+| HTTP `POST /v1/recall` top-4 @ **10,000 条** | p50 **38.6 ms**，p95 46.5 ms | p50 143–186 ms（**−73~79%**） |
+| HTTP `POST /v1/ingest` 直写（embedding + 消解检索 + 写入；无可用 LLM） | p50 **11.1 ms**，p95 14.0 ms（1k 库，100 次） | p50 29 ms（**−62%**） |
+| `edge-mem import`（JSON 解析 + 按当前模型重新 embedding + 单事务写库） | 1,000 条 **11.5 s**；10,000 条 **112 s**（11.2 ms/条，≈ 89 条/s） | 同左（embedding 计算主导） |
+| MCP stdio：spawn → `initialize` 完成 / `memory_search`（1k 库） | **0.27–0.29 s** / p50 **8.2 ms**，p95 19–23 ms | 0.29–0.48 s / p50 24–39 ms（**−66~79%**） |
+| CLI `recall` @ 10,000 条（冷启动 + 检索） | 0.54 s | 0.53 s |
+
+**第二轮优化做了什么（2026-12-30）**
+
+- **embedding 常驻内存缓存 + 写穿维护**（`MemoryStore`）：首次向量检索把整表（元数据 + 向量）载入内存，
+  之后只在内存里过滤 + 余弦；本连接的写入（ingest/update/remove/supersede/reinforce）就地同步缓存项，
+  其它进程写同一库通过 SQLite `PRAGMA data_version` 检测并自动重建（`serve`/`mcp` 常驻+ CLI 并发写仍即时可见）。
+- **resolver → store 复用向量**：消解阶段算过的候选 embedding 落库时复用，写入只算一次向量。
+- 结果与逐行 SQL 版完全一致（同一 cosine、同一过滤条件；`ctest` 7/7 + MCP 116 项 + CLI 86 项复测全过）。
+- 代价：检索缓存约 **+2 KiB/条**（10k 条 RSS 73→101 MiB）。**用 27 MiB 内存换 3–4 倍检索速度**。
 
 **怎么读这些数字**
 
-- **只占几十 MB 内存、60 MB 磁盘左右**就能在端侧跑起「embedding + SQLite + 版本化/治理 + 三种接入方式」；LLM 是可选的大头，按需单独部署。
-- **检索是暴力余弦**：1k 条约 20–30 ms、1 万条约 0.15–0.2 s（查询 embedding 本身约 5–7 ms，其余是逐行读 SQLite BLOB + 反序列化 + 余弦）。
-  这是当前 C++ 实现的诚实数字：**没有做 embedding 常驻内存缓存**，数据量再上一个量级（10 万+）前应先加内存缓存（Orin 原型 numpy 矩阵实测 10k 条纯检索 0.79 ms，见 [orin_edge_plan.md](docs/orin_edge_plan.md) F2，两者口径不同）。
-- **写入**：无 LLM 时直写单条约 30 ms，批量导入约 11 ms/条（瓶颈是 embedding 计算）；若配置了本地 LLM，
-  落在模糊带（0.50 ≤ 相似度 < 0.999）的写入会调用 System-2 消解，单次约 **900 ms**（Orin 文档实测）。
+- **只占几十 MB 内存、22 MiB 分发包**就能在端侧跑起「embedding + SQLite + 版本化/治理 + 三种接入方式」；LLM 是可选的大头，按需单独部署。
+- **检索**：1k 条 9 ms、1 万条 39 ms，其中查询 embedding 本身约 5–6 ms（空库 recall 即 5.5 ms）；缓存后扫描成本
+  10k 条只剩 ~33 ms（含把全部命中元数据组装成 Memory 供类型重排）。数据量再大一个量级（10 万+）前可进一步
+  只保留轻量字段（id/type/时间/score）做重排、或上 SIMD，本轮先不做。
+- **写入**：无 LLM 时直写单条约 11 ms（向量计算约 5 ms + 一次库写入），批量导入约 11 ms/条（瓶颈是 embedding 计算）；
+  若配置了本地 LLM，落在模糊带（0.50 ≤ 相似度 < 0.999）的写入会调用 System-2 消解，单次约 **900 ms**（Orin 文档实测）。
+- **常驻 vs 一次性 CLI**：缓存建在进程内——常驻的 `serve`/`mcp` 只建一次，之后检索 ~8–39 ms；一次性 CLI `edge-mem recall`
+  每次进程都要重新加载 ONNX 并现建缓存（10k 条约 0.54 s，其中冷启动 0.32 s + 建缓存约 0.1 s）。
+  脚本/agent 高频检索请走 `serve`/`mcp`；批量脚本也可在一个进程里连续请求 HTTP API。
 - **对话提取 `remember --user/--assistant`（或 MCP 对话模式）**：耗时由本地 LLM 主导 —— Orin 文档实测
   qwen3-4b-q4_k_m 单次生成约 **920 ms**、端到端对话闭环均值 **929 ms**（[memory_v2_design.md](docs/memory_v2_design.md)、[orin_edge_plan.md](docs/orin_edge_plan.md) F3）。
 - **Orin 实机参考（历史实测，见 [orin_edge_plan.md](docs/orin_edge_plan.md)）**：embedding INT8 4.11 ms/条（4 线程；1 线程 10.79 ms / 8 线程 3.02 ms），
@@ -225,6 +248,57 @@ python3 bench/bench_metrics.py --bin build/edge-mem \
   --tokenizer /opt/models/bge-small-zh/tokenizer.json
 # 约 3–4 分钟（1 万条导入约 2 分钟），输出 JSON + 写入 /tmp/edge-mem-bench/result.json；不需要 LLM/GPU
 ```
+
+## 模型替换与选型（只改配置）
+
+三类模型全部通过 `config.ini` 配置，换模型**不需要改代码、不需要重新编译**：
+
+| 角色 | 配置项（`config.ini`） | 默认 / 已验证 | 可替换为 |
+|---|---|---|---|
+| Embedding（检索向量） | `[edge] embedding_model_path` `tokenizer_path` `embedding_threads` | bge-small-zh-v1.5 ONNX INT8（512 维，22.8 MiB） | 任意 BERT/WordPiece 结构的 ONNX + `tokenizer.json`（如 bge-small-en-v1.5 384 维、bge-base-zh 768 维；支持相对 `config.ini` 目录的路径） |
+| LLM（对话提取 + System-2 消解 + 座舱对话） | `[api] local_url` `llm_model` `no_think` `extract_no_think` `enable_thinking` `timeout_sec` | qwen3-4b-q4_k_m（「Checkpoint 500 Merged」微调） | 任意 OpenAI 兼容 `/v1/chat/completions` 服务（llama-server / Ollama / vLLM / 云端 DashScope），含 **Qwen3-0.6B、Qwen3.5-0.8B** 等小模型 |
+| VLM（Q9 座舱 caption） | `[api] vlm_url` `vlm_model` | Qwen3-VL-4B-Instruct Q4_K_M | 任意 OpenAI 兼容视觉服务 |
+
+**换 LLM 的步骤（llama.cpp 示例）**
+
+```bash
+# ① 用 llama-server 加载新 GGUF（示例为 Qwen3.5-0.8B Q4_K_M，约 0.54 GB）
+llama-server -m Qwen3.5-0.8B-Q4_K_M.gguf --port 8099 -c 4096 -t 4
+# ② 改 config.ini（二选一，按模型家族）：
+#    [通用/思考型 Qwen3.5-0.8B]              [Qwen3-0.6B]                 [默认 qwen3-4b 微调]
+#    local_url=http://127.0.0.1:8099         local_url=...                保持默认
+#    llm_model=qwen3.5-0.8b                  llm_model=qwen3-0.6b         llm_model=qwen3-4b
+#    enable_thinking=0   # 关思考(模板参数)    enable_thinking=auto         enable_thinking=auto
+#    no_think=0          # 不用 /no_think      no_think=0                   no_think=1
+#    extract_no_think=0                      extract_no_think=0           extract_no_think=0
+# ③ 自检 + 试一轮
+edge-mem doctor --config config.ini
+edge-mem extract --user "我住在杭州，开一辆深蓝色的车" --config config.ini
+```
+
+- `[api] enable_thinking=0`（或 1）：在请求体附带 `chat_template_kwargs: {"enable_thinking": false}`（llama-server / vLLM 支持）；
+  `auto`（默认）不发送、保持原有行为。**Qwen3.5-0.8B 必须设 0**：它默认思考且无 `/no_think` 软开关，不关思考时
+  思考内容会占满 `max_tokens`、正文为空（实测 60 s 超时 / “LLM 返回空响应”）；设 0 后 5 s 返回干净 JSON 数组。
+- `[api] no_think` / `extract_no_think`：是否在消解（及座舱/提取）提示前加 `/no_think`（Qwen3 系列的软开关）。
+  微调 qwen3-4b 保持默认 `no_think=1, extract_no_think=0`；换其它模型按上表设置。
+
+- 只做直写 + 检索（`ingest` / MCP `memory_remember {"fact": ...}` / `export`/`import`）时 **LLM 可以完全不配**：`local_url=` 留空即可，消解自动回退 CREATE（System-1 快路径），延迟不受影响。
+- `llm_model` 默认 `qwen3-4b`、`vlm_model` 默认 `qwen3vl`，名字刻意不含 `omni`（`QwenAPI` 见到 `omni` 会走流式解析分支）；自定义 `llm_model` 时避开含 `omni` 的名字，或仍用默认名（llama-server 忽略它）。
+- 换 embedding 模型：改 `[edge]` 两行路径 + 用 `edge-mem import` / 重新 `ingest` 建新库；旧库的 `embed_model`/维度与当前不符会被启动校验拦住并提示，不会静默混用向量。
+
+**小模型候选（2026-12；本项目在 x86_64 WSL 用 llama.cpp b13815 + Q4_K_M 实跑了 0.6B/0.8B）**
+
+| 模型 | Q4_K_M 大小 | 思考模式 / 配置 | 本项目实测（2026-12-30，4 线程 CPU） |
+|---|---|---|---|
+| **qwen3-4b-q4_k_m**（当前默认） | ~2.5 GB | `/no_think` 软开关；微调 checkpoint；默认配置 | 五分类 70%、可记四类 84%（Orin，见[核心结果](#核心结果)） |
+| **Qwen3-0.6B**（`Qwen_Qwen3-0.6B-Q4_K_M.gguf`） | **0.48 GB** | 保持 `no_think=0, extract_no_think=0`（**开思考**）。加 `/no_think` 时实测提取直接返回 `[]`；`enable_thinking=0` 同样弱 | 可配置接入并跑通 `doctor`/`extract`/`remember`。开思考时首次提取输出过错误 JSON（`{"text": "location": "杭州"...` → 明确报“不是合法 JSON 数组”），后续能出 JSON 但中英混杂、误译（如 香菜→scallion）、并把新事实归到错类型；System-2 一次解析失败回退 CREATE。**不建议依赖其提取/消解质量**，适合轻量对话或只接 `fact` 直写 |
+| **Qwen3.5-0.8B**（`Qwen3.5-0.8B-Q4_K_M.gguf`） | 0.54 GB | **必须** `enable_thinking=0, no_think=0, extract_no_think=0`（默认思考且无 `/no_think` 软开关） | 关思考后：`extract` 5–7 s、`remember` 5–13 s，返回合法 JSON（把“住杭州+开深蓝车”合并成 1 条、类型全标 semantic）；纠正轮把“车换红色+吃香菜”合并成 1 条并 UPDATED 了错的旧记录、漏掉“搬到上海”。**链路可用，质量明显弱于 4B 微调** |
+| Qwen3-1.7B / Qwen3-4B（通用 stock） | ~1.1 / ~2.5 GB | `/no_think` | 未在本轮实测；同系列中间档/通用版，替换微调 4B 时建议 `extract_no_think=1` 并实测 |
+
+> 诚实边界：0.6B/0.8B 的场景是「只改配置就能换、省资源」——**只改 `config.ini` 即可接入**（上表已实跑验证）；
+> 但受约束提取与五操作消解的准确率明显低于 4B 微调版（4B 的五分类 70%、编造率 3.7% 本身也非完美）。
+> 若不做对话提取/System-2 消解，**不配 LLM 也完全可用**（`fact` 直写 / MCP `memory_remember {"fact"}` / `recall` / `import`），
+> 这是比 0.6B 更省的选择；需要对话提取时建议仍用 4B 微调，或先用 `bench/extract_eval.py` / 自己的样本验证小模型。
 
 ## 接入 Agent：MCP + Skill
 
@@ -273,7 +347,8 @@ make -j8 cockpit_assistant                                    # 构建（需 EDG
 
 ## 许可与致谢
 
-- 代码 MIT——见 [`LICENSE`](LICENSE)。
-- 模型来源（均为本地推理，零 API 成本）：embedding 用 bge-small-zh-v1.5 ONNX INT8（英文评测用 bge-small-en-v1.5）；消解/提取用 qwen3-4b-q4_k_m（「Checkpoint 500 Merged」微调 checkpoint，非 stock instruct，llama-server）；Q9 caption 用 Qwen3-VL-4B-Instruct Q4_K_M。
+- **代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)**（source-available，**禁止商业使用**）：个人学习/研究/实验/ hobby 项目，以及慈善、教育、公共研究、公共安全/健康、环保、政府机构等非营利使用均被允许；**任何商业用途（含公司内部业务使用、商业产品/服务集成）需另行获得书面商业授权**（联系仓库作者）。完整条款见 [`LICENSE`](LICENSE)（含 `Required Notice` 行，再分发须随附）。
+- 说明：更早的历史提交曾以 MIT 发布（已发布版本的授权不可撤回，但不适用于之后的版本）；`src/legacy/` 内来自上游/第三方的代码保留其原始许可，署名见 `src/legacy/NOTICE`；模型文件本身适用其各自的上游许可（见下）。
+- 模型来源（均为本地推理，零 API 成本）：embedding 用 bge-small-zh-v1.5 ONNX INT8（英文评测用 bge-small-en-v1.5）；消解/提取用 qwen3-4b-q4_k_m（「Checkpoint 500 Merged」微调 checkpoint，非 stock instruct，llama-server）；Q9 caption 用 Qwen3-VL-4B-Instruct Q4_K_M。模型文件不随本仓库分发，替换方式见[模型替换与选型](#模型替换与选型只改配置)。
 - 上游参考 [MIRIX](https://github.com/Mirix-AI/MIRIX)（多类型记忆分类）；旧桌面端第三方代码署名见 `src/legacy/NOTICE`。
 - 评测基准 [LongMemEval](https://github.com/xiaowu0162/LongMemEval)（MIT）；demo 与 M4 评测帧来自 Wikimedia Commons（署名见 [docs/frames/ATTRIBUTION.md](docs/frames/ATTRIBUTION.md) 与 `bench/eval/m4_frames.json`）。

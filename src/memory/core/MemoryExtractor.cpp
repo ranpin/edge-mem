@@ -1,5 +1,6 @@
 #include "memory/core/MemoryExtractor.h"
 #include "infra/llm/QwenAPI.h"
+#include "infra/storage/ConfigManager.h"
 #include <json/json.h>
 #include <sstream>
 #include <iostream>
@@ -103,9 +104,13 @@ ExtractionResult MemoryExtractor::extractChunk(const std::string& conversation) 
     const size_t pos = prompt.find(placeholder);
     if (pos != std::string::npos) prompt.replace(pos, placeholder.size(), conversation);
 
+    // 模型名可配（[api] llm_model，默认 qwen3-4b；刻意不含 "omni" 以避开 QwenAPI 的流式分支）。
+    // [api] extract_no_think=1 时在提示前加 /no_think（Qwen3 系列默认思考的通用模型用）。
+    ConfigManager& cfg = ConfigManager::getInstance();
     QwenChatCompletionRequest req;
-    req.model = "qwen3-4b";   // llama-server 忽略该名，只为避开 omni 流式分支
-    req.messages.push_back(QwenMessage{"user", prompt, {}});
+    req.model = cfg.getLlmModel();
+    const std::string promptText = cfg.getExtractNoThink() ? ("/no_think\n" + prompt) : prompt;
+    req.messages.push_back(QwenMessage{"user", promptText, {}});
     req.temperature = 0.0f;
     req.top_p = 1.0f;
     req.max_tokens = 1024;

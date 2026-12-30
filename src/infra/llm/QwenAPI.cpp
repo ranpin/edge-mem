@@ -216,6 +216,12 @@ QwenChatCompletionResponse QwenAPI::chat_completion(const QwenChatCompletionRequ
         // 构建JSON请求体
         Json::Value root;
         root["model"] = request.model;
+        // [api] enable_thinking 非 auto 时附带 chat_template_kwargs.enable_thinking
+        // （Qwen3.5 等默认思考、无 /no_think 软开关的模型靠它关闭思考；llama-server / vLLM 支持）
+        const int enableThinking = ConfigManager::getInstance().getEnableThinking();
+        if (enableThinking >= 0) {
+            root["chat_template_kwargs"]["enable_thinking"] = (enableThinking == 1);
+        }
         
         Json::Value messages(Json::arrayValue);
         for (const auto& msg : request.messages) {
