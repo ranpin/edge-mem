@@ -107,7 +107,16 @@ set(SOURCES
     src/memory/core/MemoryExtractor.cpp
     # ---- memory/api（MemorySystem 门面）----
     src/memory/api/MemorySystem.cpp
+    # ---- app 公共层：常驻服务运行时 + 传输无关服务层 + MCP 协议核心 ----
+    src/app/common/MemlinkRuntime.cpp
+    src/app/common/MemlinkService.cpp
+    src/app/mcp/McpServer.cpp
 )
+
+# HTTP 服务（memlink serve）依赖 POSIX socket，只在类 Unix 平台编译。
+if(UNIX)
+    list(APPEND SOURCES src/app/server/HttpServer.cpp)
+endif()
 
 # ---- 端侧推理：ONNX Runtime 原生 C++ API（随 MEMLINK_ENABLE_EDGE）----
 if(MEMLINK_ENABLE_EDGE)

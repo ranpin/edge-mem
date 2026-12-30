@@ -26,6 +26,10 @@
 #include "infra/storage/ConfigManager.h"
 #include "memory/api/MemorySystem.h"
 #include "infra/llm/QwenAPI.h"
+#include "app/mcp/McpServer.h"
+#ifndef _WIN32
+#include "app/server/HttpServer.h"
+#endif
 #include <json/json.h>
 
 static bool g_json = false;
@@ -45,7 +49,10 @@ static void usage() {
         "  list     [--type T] [--invalid] [--limit N] [--owner U] [--scope S]\n"
         "  history  <id>                                  查看版本链\n"
         "  stats                                          统计\n"
-        "  doctor                                         检查配置、embedding、DB、LLM 连通性\n";
+        "  doctor                                         检查配置、embedding、DB、LLM 连通性\n"
+        "  mcp      [--owner U] [--scope S]               MCP stdio server（agent 接入）\n"
+        "  serve    [--host 127.0.0.1] [--port 8787] [--owner U] [--scope S]\n"
+        "                                                  HTTP JSON API + MCP Streamable HTTP (POST /mcp)\n";
 }
 
 static const char* actionName(MemoryAction a) { return memoryActionName(a); }
@@ -180,6 +187,22 @@ int main(int argc, char** argv) {
     if (raw.empty()) { usage(); return 1; }
     const std::string cmd = raw[0];
     std::vector<std::string> args(raw.begin() + 1, raw.end());
+
+    // 常驻子命令自带运行时（MemlinkRuntime），不经过下面的 CLI 默认 DB/config 初始化。
+    if (cmd == "mcp" || cmd == "serve") {
+        std::vector<std::string> sub;
+        sub.reserve(args.size() + 4);
+        if (!configOpt.empty()) { sub.push_back("--config"); sub.push_back(configOpt); }
+        if (!dbOpt.empty()) { sub.push_back("--db"); sub.push_back(dbOpt); }
+        sub.insert(sub.end(), args.begin(), args.end());
+        if (cmd == "mcp") return runMcpServer(sub);
+#ifndef _WIN32
+        return runHttpServer(sub);
+#else
+        std::cerr << "serve 仅支持 Linux/macOS（当前平台未编译 HTTP server）\n";
+        return 2;
+#endif
+    }
 
     ConfigManager& cfg = ConfigManager::getInstance();
     if (!configOpt.empty() && !cfg.isLoaded()) {

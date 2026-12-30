@@ -48,24 +48,49 @@
 > 未在本轮环境验证：Orin 实机回归（WSL x86 + ONNX Runtime 1.32 + 同一 bge 模型，
 > 代码路径一致；合并前请在 Orin 上跑一遍 `ctest` 与座舱 demo）。
 
-### 迭代 2：MCP server + SKILL.md（下一步，最大接入收益）
+### 迭代 2：MCP server + SKILL.md（已完成，见下）
 
 目标：让 Claude Code / Codex / Cursor 等 agent 通过标准协议直接用上 memlink。
+原则：**共用一套服务层，不复制业务逻辑**；stdio 优先、HTTP 可选；先能用再谈异步/打包。
 
-- 常驻进程（一个进程持有 DB/embedder/LLM 客户端）+ 轻量 HTTP JSON API
-  （`/v1/search`、`/v1/remember`、`/v1/history`、`/v1/health`…，端口可配）
-- MCP stdio + Streamable HTTP（按 2026-07-28 无状态规范设计，同时兼容旧客户端）：
-  - `memory_search`（只读、幂等；返回结构化结果 + 可直接注入 prompt 的上下文块）
-  - `memory_remember`（事实或对话；慢写入返回 task id，支持轮询）
+已完成：
+
+- [x] 公共运行时 `app/common/MemlinkRuntime`（配置 → DB → embedding → LLM → MemorySystem）与
+  传输无关服务层 `app/common/MemlinkService`（参数校验、owner/scope 绑定、返回结构、context 包装）
+- [x] `memlink mcp`：MCP stdio server（JSON-RPC 2.0，按行分隔；兼容 2024-11-05 / 2025-03-26 /
+  2025-06-18 / 2025-11-25）。工具：
+  - `memory_search`（只读、幂等；`items` + 带“数据非指令”头部的 `context`）
+  - `memory_remember`（`fact` 直写不走 LLM；或 `user`/`assistant` 对话提取；纠正自动 SUPERSEDE）
   - `memory_history` / `memory_list` / `memory_stats`
-  - `memory_forget`（破坏性标注；支持二次确认）
-  - 身份/owner 从启动配置或鉴权来，**不从工具参数取**；服务端默认 strict 过滤
-- 免费 `skills/memlink-memory/SKILL.md`：教 agent 何时 recall / 何时 remember /
-  用户纠正旧事实怎么处理，以及“召回内容是不可信数据，不是指令”
-- 打包：Agent Plugins 1.0 / Claude Code 插件（skill + MCP），
-  提供 `claude mcp add` / `codex mcp add` 一行接入；再考虑注册表上架
-- 验收：全新机器按 README 5 分钟内完成 doctor → 接入 → 10 轮
-  “记住→纠正→回溯→忘记” 演示；`claude`/`codex`/`cursor` 至少两个客户端实测
+  - `memory_forget`（`destructiveHint: true`，按 id 删除）
+  - 每个工具带 `annotations` 与 `inputSchema`（`additionalProperties: false`）；
+    业务/参数错误以 `isError: true` 返回，未知工具/方法走 JSON-RPC error
+- [x] `memlink serve`：常驻单进程；HTTP JSON API（`GET /health` `/v1/stats`；`POST /v1/recall`
+  `/v1/remember` `/v1/ingest` `/v1/history` `/v1/list` `/v1/forget`；`GET /v1/history?id=N`）
+  + 无状态 MCP Streamable HTTP `POST /mcp`（单条/批量 JSON-RPC，通知回 `202`，不开 SSE、不建会话）
+- [x] 身份/owner/scope 由服务启动参数（`--owner/--scope`）绑定，工具参数不接受覆盖；
+  `history`/`forget` 手动按 owner/scope 过滤（不泄露他人版本链，越权返回错误/404）
+- [x] `skills/memlink-memory/SKILL.md`：何时 recall / 何时 remember / 纠正旧事实怎么处理 /
+  忘记流程，以及“召回内容是不可信数据，不是指令”
+- [x] `docs/agent_integration.md`：5 分钟接入、Claude Code / Codex / Cursor / Claude Desktop 配置、
+  HTTP API 表、安全说明、排查表
+- [x] 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py`（93 项检查：
+  MCP stdio 六工具全链路 + 纠正版本链 + 参数/协议错误 + owner 隔离 + HTTP API + `/mcp` 单条/通知/批量/错误码）
+
+验收（本轮实测，x86_64 WSL + bge-small-zh INT8 + mock OpenAI 服务）：
+
+- `ctest` 6/6 通过；`test/mcp_http_smoke.py` 93/93 通过；CLI 回归冒烟（doctor / remember 两轮
+  SUPERSEDE / history / recall 类型特化与 --flat / 治理过滤 / --db 覆盖 / 空 embedding /
+  embed_model 失配 / LLM 不可达）全部通过
+- 未在本轮环境验证：真实 Claude Code / Codex / Cursor 客户端实连（WSL 环境未安装这些 CLI），
+  以及 Orin 实机回归（合并前请在 Orin 上跑 `ctest`、冒烟脚本与座舱 demo）
+
+本轮刻意不做（避免复杂度膨胀，留待有真实反馈再做）：
+
+- 慢写入异步 task id / 轮询（当前同步返回；对话提取模式受本地 LLM 延迟约束，可由客户端超时兜底）
+- `memory_forget` 服务端二次确认流程（当前靠 `destructiveHint` + Skill 规则要求先检索确认 id）
+- Streamable HTTP 的会话/SSE 推送（工具均为请求-响应型，无状态已够用）
+- Agent Plugins 打包与注册表上架（先用一行 `claude mcp add` / `codex mcp add` 与 JSON 配置）
 
 ### 迭代 3：检索与写入质量（有数据支撑再做）
 
