@@ -207,7 +207,7 @@ if(MEMLINK_ENABLE_EDGE)
     target_link_libraries(test_authority_e2e memlink_lib)
 
     # Q6：memlink CLI——八命令串完整管线（提取→消解→存储→检索→更新→删除→历史→统计）
-    add_executable(memlink src/app/cli/MemoryCLI.cpp)
+    add_executable(memlink src/app/cli/MemoryCLI.cpp src/app/cli/BackupOps.cpp)
     target_link_libraries(memlink memlink_lib)
 
     # 座舱助手——app 层第二个公民（带记忆的座舱助手；演示 SUPERSEDE 版本化 /

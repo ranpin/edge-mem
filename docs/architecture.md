@@ -53,7 +53,7 @@ memlink 是跑在 **Jetson Orin** 上的端侧多类型 Agent 记忆系统：记
 ### 应用层 `src/app/`
 系统的各种「用法」，彼此独立、可增删替换。当前有四个公民（共用 `MemorySystem` 门面）：
 
-- `cli/memlink`——多命令 CLI（remember / extract / ingest / recall / update / remove / list / history / stats / doctor / mcp / serve），记忆系统的第一种用法。
+- `cli/memlink`——多命令 CLI（remember / extract / ingest / recall / update / remove / list / history / stats / doctor / export / import / mcp / serve），记忆系统的第一种用法；`BackupOps.*` 实现 JSONL 导出/导入与批量 remove。
 - `common/`——`MemlinkRuntime`（配置 → DB → embedding → LLM → MemorySystem 的常驻运行时）与
   `MemlinkService`（参数校验、owner/scope 绑定、返回结构、上下文“数据非指令”包装）。MCP 与 HTTP
   两种传输共用这一层，行为一致；身份由服务启动参数绑定，不接受工具参数覆盖。

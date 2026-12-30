@@ -26,6 +26,7 @@
 #include "infra/storage/ConfigManager.h"
 #include "memory/api/MemorySystem.h"
 #include "infra/llm/QwenAPI.h"
+#include "app/cli/BackupOps.h"
 #include "app/mcp/McpServer.h"
 #ifndef _WIN32
 #include "app/server/HttpServer.h"
@@ -46,6 +47,12 @@ static void usage() {
         "            [--authority A]                     默认类型特化检索；--flat 纯余弦\n"
         "  update   <id> \"...\"                           更新内容\n"
         "  remove   <id>                                  删除一条记录\n"
+        "  remove   --owner U [--scope S] [--session ID] [--dry-run]\n"
+        "                                                 批量删除匹配的记忆（全部版本）+ checkpoint + VACUUM\n"
+        "  export   [FILE|-] [--owner U] [--scope S] [--valid-only]\n"
+        "                                                 导出 JSONL（表头 + 记忆行，含失效版本与版本链）\n"
+        "  import   FILE|- [--owner U] [--scope S] [--dry-run]\n"
+        "                                                 导入 JSONL（空库恢复原 id/版本链；非空库重排 id）\n"
         "  list     [--type T] [--invalid] [--limit N] [--owner U] [--scope S]\n"
         "  history  <id>                                  查看版本链\n"
         "  stats                                          统计\n"
@@ -321,6 +328,10 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // ------------------------------------------------------------------ export / import
+    if (cmd == "export") return runExportCommand(args, storage, mem, g_json);
+    if (cmd == "import") return runImportCommand(args, storage, mem, g_json);
+
     // ------------------------------------------------------------------ remember
     if (cmd == "remember") {
         const std::string user = getOpt(args, "--user");
@@ -471,6 +482,9 @@ int main(int argc, char** argv) {
 
     // ------------------------------------------------------------------ remove
     if (cmd == "remove") {
+        const bool batch = hasFlag(args, "--owner") || hasFlag(args, "--scope") ||
+                           hasFlag(args, "--session") || hasFlag(args, "--dry-run");
+        if (batch) return runBatchRemoveCommand(args, storage, g_json);
         if (args.empty()) { usage(); return 1; }
         const int id = parseInt(args[0], -1);
         const bool ok = mem.remove(id);

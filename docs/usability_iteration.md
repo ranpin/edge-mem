@@ -81,6 +81,10 @@
 - [x] 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py`（116 项检查：
   MCP stdio 六工具全链路 + 纠正版本链 + 参数/协议错误 + 未知参数拒绝 + owner 隔离 + HTTP API +
   `/mcp` 单条/通知/批量/错误码 + `--token` 鉴权 401/200 + 输入清洗/边界 + 特殊字符往返 + 并发写同一库）
+- [x] CLI 回归冒烟入库：`test/cli_smoke.py`（86 项检查：doctor / remember 两轮 CREATE→SUPERSEDE /
+  history / list / recall 类型特化与 `--flat` / 治理过滤 / `--db` 覆盖 / export /
+  import（空库恢复、幂等、非空库重排 id、owner 覆盖、dry-run、特殊字符往返、坏文件回滚）/
+  remove 批量删除 + dry-run / 空 embedding / embed_model 失配 / LLM 不可达失败路径）
 - [x] 输入清洗与互斥（服务层，MCP/HTTP 共用）：`query`/`fact`/`user`/`assistant`/`type`/`authority`
   去首尾空白，纯空白视为空；`fact` 与 `user/assistant` 同时给返回“二选一”错误（此前会静默忽略 `user`）
 - [x] 健壮性检查（进冒烟）：内容含引号/反斜杠/换行/SQL 元字符/emoji 写入-检索-history 完整往返且表结构不受影响；
@@ -110,8 +114,7 @@
 验收（本轮实测，x86_64 WSL + bge-small-zh INT8 + mock OpenAI 服务）：
 
 - `ctest` 7/7 通过（新增 `test_intent_routing` 纯函数测试）；`test/mcp_http_smoke.py` 116/116 通过；
-  CLI 回归冒烟（doctor / remember 两轮 SUPERSEDE / history / recall 类型特化与 --flat / 治理过滤 /
-  --db 覆盖 / 空 embedding / embed_model 失配 / LLM 不可达）全部通过；`test/opencode_e2e.py` 7 轮全过
+  `test/cli_smoke.py` 86/86 通过（含 export/import/批量 remove 与全部失败路径）；`test/opencode_e2e.py` 7 轮全过
 - 未在本轮环境验证：Claude Code / Codex / Cursor 客户端实连（环境未安装），以及 Orin 实机回归
   （合并前请在 Orin 上跑 `ctest`、`test/mcp_http_smoke.py` 与座舱 demo）
 
@@ -148,10 +151,27 @@
 - [x] 召回内容“数据非指令”包装（MCP `context` / HTTP `/v1/recall` 头部统一加提示；Skill 安全规则），
   真实 OpenCode 提示注入实测通过（见迭代 2 实测记录）
 - [x] `memlink serve --token` Bearer 鉴权（见迭代 2 清单）
+- [x] `memlink export` / `memlink import`（JSONL，`app/cli/BackupOps.*`）：
+  - 导出：首行表头（`format/version/exported_at/embed_model/dim/count` + 过滤条件）+ 每条记忆一行
+    （全部字段：version/治理/强度/access_count/valid_from/valid_until/superseded_by/supersedes/
+    来源/时间）；默认含失效版本与版本链；`--owner/--scope/--valid-only` 过滤；`-` 或省略写 stdout
+    （摘要走 stderr，不污染 JSONL）
+  - 导入：先整份解析校验 → 单事务写入（任何一条非法/失败则整体回滚）；
+    空库：**保留原 id 与版本链**原样恢复；非空库：自动分配新 id 并重映射 `superseded_by/supersedes`
+    （跳过的重复记录映射到已有 id，找不到的链接清 0）；`--owner/--scope` 覆盖迁移；
+    按当前 embedding 模型重新向量化（表头模型不同时 stderr 提醒）；同内容+类型+owner+scope
+    跳过 → 重复导入幂等；`--dry-run` 只报告
+  - 实测（`test/cli_smoke.py`）：全量/过滤/仅有效导出；空库恢复后 stats/history/recall 与原库一致；
+    重复导入 0 导入 6 跳过；导入含 1 条记录的库后版本链 [1,4]→[2,5] 且双向重映射；`--owner bob`
+    覆盖；特殊字符/换行/SQL 元字符逐字节往返；坏文件整份回滚 0 条写入
+- [x] 批量 `memlink remove --owner U [--scope S] [--session ID] [--dry-run]`（`BackupOps.cpp`）：
+  删除匹配记忆的全部版本，事务提交后 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM`（`secure_delete=ON`
+  先清零删除页）；为避免误删，至少要求 `--owner` 或 `--session`（只给 `--scope` / 无条件 → 退出 2）；
+  单条 `remove <id>` 行为不变。实测：dry-run 不删、按 session 删除 2 条、按 owner 删除剩余、
+  按 owner+scope 批量删除 5 条且不影响其他 owner/scope
 - [ ] 记忆投毒防护：来源标签（user/assistant/tool/web/vision）+ 写入信任策略 + 注入语料集闸门
   （现已有 authority 三级 `asserted/observed/inferred` 参与消解闸门；来源标签需改表结构与迁移，待做）
-- [ ] `scope=private` 落盘加密（SQLCipher 或信封加密）；`forget(owner/session)` 批量删除 +
-  WAL checkpoint + VACUUM；导出/导入
+- [ ] `scope=private` 落盘加密（SQLCipher 或信封加密）
 - 结构化日志与指标（ingest 延迟、System-1 覆盖率、LLM 回退率、DB 体积）
 - 跑 Q8 端到端三臂评测，证明整体系统相对朴素 RAG 的价值
 

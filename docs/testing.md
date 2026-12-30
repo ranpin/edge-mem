@@ -71,12 +71,22 @@ ctest --output-on-failure
 python3 ../test/mcp_http_smoke.py --bin ./memlink \
   --embedding-model /opt/models/bge-small-zh/model_int8.onnx \
   --tokenizer /opt/models/bge-small-zh/tokenizer.json
-# 覆盖：六工具全链路、纠正 SUPERSEDE 与版本链、参数/协议错误、owner/scope 隔离、
-#       /health /v1/* 与 POST /mcp（单条/通知 202/批量/错误码）
+# 覆盖：六工具全链路、纠正 SUPERSEDE 与版本链、参数/协议错误、未知参数拒绝、owner/scope 隔离、
+#       输入清洗、特殊字符往返、MCP+CLI 并发写同一库、/health /v1/* 与 POST /mcp、--token 鉴权
 
-# 可选：无 GPU / 无真实 LLM 时启动 mock OpenAI 服务，配合 CLI 做回归
+# CLI 回归 + export/import/批量 remove（同样自带 mock OpenAI 服务）
+python3 ../test/cli_smoke.py --bin ./memlink \
+  --embedding-model /opt/models/bge-small-zh/model_int8.onnx \
+  --tokenizer /opt/models/bge-small-zh/tokenizer.json
+# 覆盖：doctor / remember 两轮 CREATE→SUPERSEDE / history / list / recall（类型特化与 --flat）/
+#       治理过滤 / --db 覆盖 / export / import（空库恢复、幂等、非空重排 id、owner 覆盖、dry-run、
+#       特殊字符往返、坏文件回滚）/ remove 批量删除 + dry-run / 空 embedding、模型失配、LLM 不可达
+
+# 可选：单独启动 mock OpenAI 服务（上面两个脚本会自动起自己的；手动跑 CLI 时可用）
 python3 ../test/mock_llm_server.py 18099   # 在 config.ini 设 local_url=http://127.0.0.1:18099
 ```
+
+当前基线：`ctest` 7/7；`mcp_http_smoke.py` 116/116；`cli_smoke.py` 86/86；`opencode_e2e.py` 7/7 轮。
 
 > `test/mcp_http_smoke.py` 需要 Python 3（仅标准库）与可用的 embedding 模型/分词器；
 > 不需要 llama-server。真实客户端（Claude Code / Codex / Cursor / OpenCode）接入步骤见 [agent_integration.md](agent_integration.md)。
