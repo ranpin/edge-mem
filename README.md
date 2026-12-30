@@ -55,7 +55,7 @@
 | [07-models.md](docs/07-models.md) | **模型替换与选型**：只改配置换 embedding / LLM / VLM，Qwen3-0.6B / Qwen3.5-0.8B 实测与边界 |
 | [08-performance.md](docs/08-performance.md) | **存储占用 / 性能 / 打包**：打包体积、DB 占用、延迟与 RSS 实测、第二轮优化说明、复现方式 |
 
-**测试、状态与记录**
+**测试、状态与规划**
 
 | 文档 | 内容 |
 |---|---|
@@ -64,6 +64,7 @@
 | [11-iteration-log.md](docs/11-iteration-log.md) | 迭代规划与完成记录（迭代 1–4 进展、更名与指标记录） |
 | [12-e2e-qa-plan.md](docs/12-e2e-qa-plan.md) | Q8 端到端三臂评测方案（edge-mem vs 朴素 RAG vs 无记忆；已预注册、未开工） |
 | [13-cockpit-demo-transcript.md](docs/13-cockpit-demo-transcript.md) | 座舱助手 demo 的 Orin 真实转录全文（线上演示页的数据来源） |
+| [14-roadmap.md](docs/14-roadmap.md) | **后续路线图**：对照 Mem0 / Zep / Letta 等的行为，现状短板（stats 隔离、混合检索、来源通道等）与 P0–P3 规划 |
 
 ## 目录结构
 
@@ -84,7 +85,7 @@ edge-mem/
 │   ├── cpp/              12 个 C++ 测试（Q1–Q9 闸门 + 基础设施对拍 + 意图路由；CMake 构建）
 │   ├── scripts/          Python 脚本：mock_llm_server / mcp_http_smoke / cli_smoke / opencode_e2e
 │   └── legacy/           10 个旧 v1 测试（已移出构建，仅留档参考）
-├── docs/                 文档 13 篇，按 01–13 编号（见上表）+ demo 页 index.html（cockpit.html 为旧链接跳转兜底）
+├── docs/                 文档 14 篇，按 01–14 编号（见上表）+ demo 页 index.html（cockpit.html 为旧链接跳转兜底）
 │   └── frames/           demo 来源帧 + ATTRIBUTION.md（Commons 署名）
 ├── database/             SQLite 库文件目录（*.db 已 gitignore）
 ├── config.ini            配置：DB 路径 / [api] LLM 地址与模型名 / [edge] 模型与分词器路径
@@ -108,6 +109,7 @@ edge-mem/
 - [ ] 迭代 4 其余：来源标签 + 写入信任策略、`private` 落盘加密、结构化日志指标（[10-requirements-status.md](docs/10-requirements-status.md)）
 - [ ] Q9 收尾：拦下方向的真实应用 demo；caption「稳定误读」/ 运动模糊 / 逆光 / 小字号难例未测
 - [ ] 实机验证：Orin 回归（当前无设备）；Claude Code / Codex / Cursor 实连（OpenCode 已实测 7 轮）
+- [ ] 后续路线图（P0 小修 / P1 混合检索+回归金标+批量消解 / P2 来源通道+整理+`as_of` / P3 CI 发布）：见 [14-roadmap.md](docs/14-roadmap.md)
 
 ## 快速开始
 
