@@ -47,13 +47,23 @@ def free_port():
     return port
 
 
-def http_json(url, method="GET", body=None, timeout=30):
-    """返回 (status, parsed_json_or_None, raw_text)。"""
+AUTH_TOKEN = None   # 设置后 http_json 默认带 Authorization: Bearer <AUTH_TOKEN>
+
+
+def http_json(url, method="GET", body=None, timeout=30, auth=True):
+    """返回 (status, parsed_json_or_None, raw_text)。
+
+    auth=True 带全局 AUTH_TOKEN（若已设置）；auth=False 不带；auth 为字符串则原样作为 Authorization 头。
+    """
     data = None
     headers = {}
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
+    if auth is True and AUTH_TOKEN:
+        headers["Authorization"] = "Bearer " + AUTH_TOKEN
+    elif isinstance(auth, str):
+        headers["Authorization"] = auth
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -258,11 +268,10 @@ def test_mcp_stdio(bin_path, config_path, db_path):
         r = c.call("memory_list", {"type": "semantic", "limit": 2})
         check(r["structuredContent"]["count"] == 2, "list limit 生效")
 
-        # 注入/越权尝试：参数带 owner 不改变服务端绑定
+        # 越权尝试：工具参数里塞 owner/scope 会被当作未知参数拒绝（服务端身份不可被参数覆盖）
         r = c.call("memory_search", {"query": "用户住在哪里", "owner": "mallory", "scope": "shared"})
-        check(all(m["owner"] == "alice" and m["scope"] == "private"
-                  for m in r["structuredContent"]["items"]),
-              "工具参数里的 owner/scope 被忽略，仍按服务绑定过滤")
+        check(r["isError"] is True and "未知参数" in r["content"][0]["text"],
+              "工具参数里塞 owner/scope → 未知参数错误")
 
         # 参数校验 / 错误处理
         resp = c.request("tools/call", {"name": "no_such_tool", "arguments": {}})
@@ -279,6 +288,16 @@ def test_mcp_stdio(bin_path, config_path, db_path):
         check(r["isError"] is True, "没有 fact/user/assistant → isError")
         r = c.call("memory_remember", {"fact": "x", "authority": "godlike"})
         check(r["isError"] is True, "非法 authority → isError")
+        # 未知参数按 additionalProperties:false 明确报错（真实 OpenCode 实测：模型曾把 top_k 写成 limit）
+        r = c.call("memory_search", {"query": "x", "limit": 20})
+        check(r["isError"] is True and "未知参数" in r["content"][0]["text"]
+              and "top_k" in r["content"][0]["text"], "memory_search 未知参数 limit → 报错并提示 top_k")
+        r = c.call("memory_remember", {"fact": "x", "owner": "mallory"})
+        check(r["isError"] is True and "未知参数" in r["content"][0]["text"],
+              "memory_remember 未知参数 owner → 报错")
+        r = c.call("memory_stats", {"verbose": True})
+        check(r["isError"] is True and "未知参数" in r["content"][0]["text"],
+              "memory_stats 不接受任何参数")
         r = c.call("memory_history", {"id": 999999})
         check(r["isError"] is True, "不存在的 id → isError")
         resp = c.request("no/such/method")
@@ -325,10 +344,13 @@ def test_mcp_stdio(bin_path, config_path, db_path):
 
 
 def test_http(bin_path, config_path, db_path, port):
+    global AUTH_TOKEN
     print("== HTTP API + MCP Streamable HTTP ==")
+    AUTH_TOKEN = "smoke-secret-token"
     proc = subprocess.Popen(
         [bin_path, "serve", "--config", config_path, "--db", db_path,
-         "--host", "127.0.0.1", "--port", str(port), "--owner", "bob", "--scope", "private"],
+         "--host", "127.0.0.1", "--port", str(port), "--owner", "bob", "--scope", "private",
+         "--token", AUTH_TOKEN],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
@@ -339,8 +361,20 @@ def test_http(bin_path, config_path, db_path, port):
         if not wait_http(base + "/health", timeout=30):
             raise AssertionError("serve 未在 30s 内就绪: " + (proc.stderr.read() if proc.poll() is not None else ""))
 
+        # --token 鉴权：覆盖所有端点（含 /health 与 /mcp）
+        status, body, _ = http_json(base + "/health", auth=False)
+        check(status == 401 and body["ok"] is False and "Bearer" in body["error"],
+              "无 token → 401（/health 也鉴权）")
+        status, body, _ = http_json(base + "/health", auth="Bearer wrong-token")
+        check(status == 401, "错误 token → 401")
+        status, body, _ = http_json(base + "/v1/stats", auth=False)
+        check(status == 401, "无 token → /v1/stats 401")
+        status, body, _ = http_json(base + "/mcp", "POST",
+                                    {"jsonrpc": "2.0", "id": 1, "method": "ping"}, auth=False)
+        check(status == 401, "无 token → /mcp 401")
         status, body, _ = http_json(base + "/health")
-        check(status == 200 and body["ok"] is True and body["name"] == "memlink", "/health 200")
+        check(status == 200 and body["ok"] is True and body["name"] == "memlink",
+              "带上正确 Bearer token → /health 200")
         check(body["owner"] == "bob" and body["scope"] == "private", "/health 报告服务 owner/scope")
         check(body["embedding"]["dim"] > 0, "/health 报告 embedding 维度")
 
@@ -454,6 +488,7 @@ def test_http(bin_path, config_path, db_path, port):
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+        AUTH_TOKEN = None
 
 
 def main():

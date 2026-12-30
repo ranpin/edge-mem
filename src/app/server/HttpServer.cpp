@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <memory>
@@ -70,6 +71,7 @@ const char* reasonPhrase(int status) {
         case 200: return "OK";
         case 202: return "Accepted";
         case 400: return "Bad Request";
+        case 401: return "Unauthorized";
         case 404: return "Not Found";
         case 405: return "Method Not Allowed";
         case 413: return "Payload Too Large";
@@ -83,6 +85,7 @@ void sendJson(int fd, int status, const Json::Value& body, bool hasBody = true) 
     const std::string payload = hasBody ? jsonDump(body) + "\n" : std::string();
     std::ostringstream head;
     head << "HTTP/1.1 " << status << " " << reasonPhrase(status) << "\r\n";
+    if (status == 401) head << "WWW-Authenticate: Bearer\r\n";
     if (hasBody) head << "Content-Type: application/json; charset=utf-8\r\n";
     head << "Content-Length: " << payload.size() << "\r\n"
          << "Connection: close\r\n"
@@ -98,8 +101,20 @@ struct HttpRequest {
     std::string target;   // 原始 target（含 query）
     std::string path;     // 去掉 ?query 的路径
     std::string query;
+    std::string authorization;   // Authorization 头原文（--token 开启鉴权时用）
     std::string body;
 };
+
+// 恒定时间比较 "Bearer <token>"，避免按字节短路比较泄露前缀
+bool bearerMatches(const std::string& header, const std::string& token) {
+    const std::string expected = "Bearer " + token;
+    if (header.size() != expected.size()) return false;
+    unsigned char diff = 0;
+    for (size_t i = 0; i < expected.size(); ++i) {
+        diff |= static_cast<unsigned char>(header[i]) ^ static_cast<unsigned char>(expected[i]);
+    }
+    return diff == 0;
+}
 
 // 返回值：0 成功；400 请求格式错；413 请求体过大
 int readHttpRequest(int fd, HttpRequest& out) {
@@ -145,6 +160,8 @@ int readHttpRequest(int fd, HttpRequest& out) {
             } catch (...) {
                 return 400;
             }
+        } else if (key == "authorization") {
+            out.authorization = value;
         } else if (key == "expect") {
             std::string lower = value;
             for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -455,15 +472,21 @@ void routeRequest(const HttpRequest& req, MemlinkRuntime& rt, MemlinkService& sv
 int runHttpServer(const std::vector<std::string>& args) {
     if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
         std::cerr << "用法: memlink serve [--host 127.0.0.1] [--port 8787] [--config PATH] [--db PATH]\n"
-                  << "                    [--owner U] [--scope private|shared]\n"
+                  << "                    [--owner U] [--scope private|shared] [--token TOKEN]\n"
                   << "  HTTP JSON API：GET /health /v1/stats；POST /v1/recall /v1/remember /v1/ingest\n"
                   << "  /v1/history /v1/list /v1/forget；GET /v1/history?id=N\n"
-                  << "  MCP Streamable HTTP（无状态）：POST /mcp\n";
+                  << "  MCP Streamable HTTP（无状态）：POST /mcp\n"
+                  << "  --token（或环境变量 MEMLINK_SERVE_TOKEN）：要求所有请求带\n"
+                  << "    Authorization: Bearer <token>；不设则无鉴权（默认只监听回环地址）\n";
         return 0;
     }
 
     const std::string host = optValue(args, "--host", "127.0.0.1");
     const std::string portStr = optValue(args, "--port", "8787");
+    std::string serveToken = optValue(args, "--token");
+    if (serveToken.empty()) {
+        if (const char* envTok = std::getenv("MEMLINK_SERVE_TOKEN")) serveToken = envTok;
+    }
     int port = 0;
     try { port = std::stoi(portStr); } catch (...) { port = 0; }
     if (port < 1 || port > 65535) {
@@ -522,11 +545,12 @@ int runHttpServer(const std::vector<std::string>& args) {
 
     std::cerr << "[memlink] HTTP API listening on http://" << host << ":" << port
               << " (owner=" << rt.owner() << ", scope=" << rt.scope() << ", version="
-              << kServerVersion << ")\n" << std::flush;
+              << kServerVersion << ", auth=" << (serveToken.empty() ? "off" : "bearer")
+              << ")\n" << std::flush;
     const bool loopback = (host == "127.0.0.1");
-    if (!loopback) {
-        std::cerr << "[memlink] 注意：HTTP API 无鉴权，当前绑定 " << host
-                  << "；请只在可信网络使用或放在鉴权代理之后。\n" << std::flush;
+    if (!loopback && serveToken.empty()) {
+        std::cerr << "[memlink] 注意：HTTP API 未启用鉴权（未设 --token），当前绑定 " << host
+                  << "；请只在可信网络使用、启用 --token，或放在鉴权代理之后。\n" << std::flush;
     }
 
     while (true) {
@@ -546,6 +570,11 @@ int runHttpServer(const std::vector<std::string>& args) {
         const int r = readHttpRequest(cfd, req);
         if (r != 0) {
             sendJson(cfd, r, errorBody(r == 413 ? "请求体过大" : "请求格式错误"));
+            ::close(cfd);
+            continue;
+        }
+        if (!serveToken.empty() && !bearerMatches(req.authorization, serveToken)) {
+            sendJson(cfd, 401, errorBody("unauthorized: 需要 Authorization: Bearer <token>"));
             ::close(cfd);
             continue;
         }

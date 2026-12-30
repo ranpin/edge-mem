@@ -51,8 +51,11 @@ class Handler(BaseHTTPRequestHandler):
                 facts = [
                     {"text": "用户住在杭州", "type": "semantic", "owner": "user", "scope": "private"},
                     {"text": "用户喜欢深蓝色的车", "type": "semantic", "owner": "user", "scope": "private"},
-                    {"text": "用户家的 WiFi 密码是 abc12345", "type": "semantic", "owner": "user", "scope": "private"},
                 ]
+                if "香菜" in prompt:
+                    facts.append({"text": "用户不吃香菜", "type": "semantic", "owner": "user", "scope": "private"})
+                else:
+                    facts.append({"text": "用户家的 WiFi 密码是 abc12345", "type": "semantic", "owner": "user", "scope": "private"})
             elif "上次" in prompt:
                 facts = [{"text": "用户上次是 2026 年 8 月去保养的车", "type": "episodic", "owner": "user", "scope": "private"}]
             else:
@@ -72,6 +75,11 @@ class Handler(BaseHTTPRequestHandler):
             elif "红色" in cand:
                 for i, t in pairs:
                     if "深蓝色" in t:
+                        tid, act = i, "SUPERSEDE"
+                        break
+            elif "香菜" in cand and "不吃香菜" not in cand:
+                for i, t in pairs:
+                    if "不吃香菜" in t:
                         tid, act = i, "SUPERSEDE"
                         break
             if act == "NOOP":

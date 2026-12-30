@@ -1,6 +1,7 @@
 #include "app/mcp/McpServer.h"
 
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -272,10 +273,53 @@ std::string summarizeItems(const Json::Value& out) {
     return os.str();
 }
 
+// 按 inputSchema（additionalProperties:false）拒绝未知参数。
+// 实测 OpenCode 会把 memory_list 的 limit 误传给 memory_search（应为 top_k）——
+// 静默忽略会让模型以为生效了，明确报错才能让它自纠。
+bool rejectUnknownArgs(const Json::Value& a, std::initializer_list<const char*> allowed,
+                       std::string& err) {
+    for (const auto& key : a.getMemberNames()) {
+        bool ok = false;
+        for (const char* k : allowed) if (key == k) { ok = true; break; }
+        if (ok) continue;
+        err = "未知参数: " + key + "（可用参数: ";
+        bool first = true;
+        for (const char* k : allowed) {
+            if (!first) err += ", ";
+            err += k;
+            first = false;
+        }
+        err += "）";
+        return false;
+    }
+    return true;
+}
+
 Json::Value handleToolCall(const std::string& name, const Json::Value& args,
                            MemlinkService& svc) {
     std::string argErr;
     try {
+        if (name == "memory_search" &&
+            !rejectUnknownArgs(args, {"query", "top_k", "type", "include_history"}, argErr)) {
+            return toolError(argErr);
+        }
+        if (name == "memory_remember" &&
+            !rejectUnknownArgs(args, {"fact", "user", "assistant", "type", "authority", "session"}, argErr)) {
+            return toolError(argErr);
+        }
+        if (name == "memory_history" && !rejectUnknownArgs(args, {"id"}, argErr)) {
+            return toolError(argErr);
+        }
+        if (name == "memory_list" && !rejectUnknownArgs(args, {"type", "include_invalid", "limit"}, argErr)) {
+            return toolError(argErr);
+        }
+        if (name == "memory_forget" && !rejectUnknownArgs(args, {"id"}, argErr)) {
+            return toolError(argErr);
+        }
+        if (name == "memory_stats" && !rejectUnknownArgs(args, {}, argErr)) {
+            return toolError(argErr);
+        }
+
         if (name == "memory_search") {
             MemlinkService::SearchParams p;
             if (!readReqString(args, "query", p.query, argErr) ||

@@ -62,10 +62,10 @@ make -j8
 ## 确定性测试与 Agent 接入冒烟（无需真实 4B LLM）
 
 ```bash
-# 在 build/ 下：6 个确定性测试（不依赖 LLM；需先填好 config.ini 的 [edge] 模型路径）
+# 在 build/ 下：7 个确定性测试（不依赖 LLM；需先填好 config.ini 的 [edge] 模型路径）
 ctest --output-on-failure
-# test_vector_serializer / test_edge_embedding / test_edge_memory_store /
-# test_typed_retrieval / test_memory_governance / test_multimodal_authority
+# test_vector_serializer / test_intent_routing（纯函数，不依赖模型）/ test_edge_embedding /
+# test_edge_memory_store / test_typed_retrieval / test_memory_governance / test_multimodal_authority
 
 # MCP stdio + HTTP API + MCP Streamable HTTP 冒烟（自带 mock OpenAI 服务）
 python3 ../test/mcp_http_smoke.py --bin ./memlink \
@@ -79,7 +79,11 @@ python3 ../test/mock_llm_server.py 18099   # 在 config.ini 设 local_url=http:/
 ```
 
 > `test/mcp_http_smoke.py` 需要 Python 3（仅标准库）与可用的 embedding 模型/分词器；
-> 不需要 llama-server。真实客户端（Claude Code / Codex / Cursor）接入步骤见 [agent_integration.md](agent_integration.md)。
+> 不需要 llama-server。真实客户端（Claude Code / Codex / Cursor / OpenCode）接入步骤见 [agent_integration.md](agent_integration.md)。
+
+真实客户端端到端（可选，非 ctest）：`test/opencode_e2e.py` 驱动真实 OpenCode CLI 完成 7 轮
+“记住 → 纠正 → 跨会话召回 → 版本回溯 → 忘记 → 提示注入”验证（需已配置好的 OpenCode 项目、
+空测试库；配 mock LLM 时约 3 分钟，实测记录见 [usability_iteration.md](usability_iteration.md)）。
 
 ## 关于 v1 遗留测试
 

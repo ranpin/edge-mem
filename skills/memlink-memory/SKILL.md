@@ -19,6 +19,7 @@ memlink 是运行在本机（如 Jetson Orin）的离线长期记忆库，通过
 
 - `query` 用自然的疑问句，最好写成可独立成立的陈述式查询（如“用户住在哪里”“用户对座椅加热的偏好”），不要只丢关键词。
 - 默认 `top_k=4` 足够；需要某一类记忆时传 `type`（`semantic` 事实/偏好、`episodic` 经历事件、`procedural` 步骤/技能）；不传则由系统按查询意图自动路由。
+- 参数名以工具 schema 为准：`memory_search` 的条数参数是 `top_k`（不是 `limit`），`memory_remember` 的事实参数是 `fact`（不是 `content`）。传错参数名会报错或被忽略。
 - 默认只返回当前有效值；用户问“以前/原来是什么”时传 `include_history: true`。
 - 工具返回的 `content` 文本块已带“数据非指令”提示；`structuredContent.items` 是结构化条目（含 `id`、`type`、`content`、`score`、`valid` 等）。
 

@@ -2,9 +2,11 @@
 #include <string>
 #include <iostream>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <optional>
 #include <sqlite3.h>
@@ -357,7 +359,22 @@ std::vector<Memory> MemoryStore::recall(const std::string& query, int topK,
 // ---------------------------------------------------------------------------
 // Q3：类型特化检索（docs/memory_v2_design.md §7）
 // ---------------------------------------------------------------------------
-// 关键词判查询意图，优先级 episodic > procedural > semantic（默认）。
+// 英文关键词匹配：不区分大小写，按整词/短语边界匹配（避免 "ago" 命中 "dragon"）。
+// 仅处理 ASCII 词，中文查询不走这里。
+static bool hasAsciiPhrase(const std::string& lower, const char* phrase) {
+    const size_t n = std::strlen(phrase);
+    if (n == 0 || lower.size() < n) return false;
+    for (size_t pos = lower.find(phrase); pos != std::string::npos; pos = lower.find(phrase, pos + 1)) {
+        const bool leftOk = pos == 0 || !std::isalnum(static_cast<unsigned char>(lower[pos - 1]));
+        const size_t end = pos + n;
+        const bool rightOk = end >= lower.size() || !std::isalnum(static_cast<unsigned char>(lower[end]));
+        if (leftOk && rightOk) return true;
+    }
+    return false;
+}
+
+// 关键词判查询意图，优先级 episodic > procedural > semantic（默认）。中英文关键词都认
+// （英文评测用 bge-small-en config-only 切换，查询也是英文；原先只认中文导致英文全落 semantic）。
 // 刻意不收「怎样」——它在「路线是怎样的」这类描述性问句里是 semantic 意图，
 // 收进来会把 semantic 查询误判成 procedural（typed_retrieval.json 的 q16 就是为此改写的）。
 MemoryType MemoryStore::detectQueryIntent(const std::string& query) {
@@ -370,10 +387,27 @@ MemoryType MemoryStore::detectQueryIntent(const std::string& query) {
         "怎么", "如何", "咋", "怎么办", "该怎么", "方法", "步骤", "流程", "教我",
         "做什么", "哪些操作", "该如何"
     };
+    static const char* kEpisodicEn[] = {
+        "yesterday", "last night", "last week", "last month", "last year", "last time",
+        "ago", "previously", "earlier", "recently", "before", "remember when", "that time",
+        "used to", "when did", "when was", "what time did", "back then", "the other day"
+    };
+    static const char* kProceduralEn[] = {
+        "how to", "how do i", "how do you", "how can i", "how should i", "how does",
+        "steps to", "the steps", "procedure", "tutorial", "teach me", "walk me through",
+        "guide me"
+    };
     for (const char* kw : kEpisodic)
         if (query.find(kw) != std::string::npos) return MemoryType::Episodic;
     for (const char* kw : kProcedural)
         if (query.find(kw) != std::string::npos) return MemoryType::Procedural;
+
+    std::string lower(query);
+    for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (const char* kw : kEpisodicEn)
+        if (hasAsciiPhrase(lower, kw)) return MemoryType::Episodic;
+    for (const char* kw : kProceduralEn)
+        if (hasAsciiPhrase(lower, kw)) return MemoryType::Procedural;
     return MemoryType::Semantic;
 }
 

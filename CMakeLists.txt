@@ -161,6 +161,7 @@ endif()
 set(MEMLINK_ALWAYS_TESTS
     test_vector_serializer
     test_tokenizer_parity
+    test_intent_routing
 )
 foreach(t ${MEMLINK_ALWAYS_TESTS})
     add_executable(${t} test/${t}.cpp)
@@ -244,6 +245,7 @@ enable_testing()
 # test_vector_serializer 无参数可直接跑；test_tokenizer_parity / test_embed_parity 是
 # 带命令行参数的 Python 对拍工具，不默认注册进 ctest。
 add_test(NAME test_vector_serializer COMMAND test_vector_serializer)
+add_test(NAME test_intent_routing COMMAND test_intent_routing)
 
 # 端侧确定性测试（需要本地 embedding 模型 + 已配置 config.ini；不依赖 LLM）
 # 运行：cd build && ctest --output-on-failure
