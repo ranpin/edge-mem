@@ -10,9 +10,9 @@
 ConfigManager* ConfigManager::instance = nullptr;
 
 ConfigManager::ConfigManager(const std::string& configFile) : configFile(configFile) {
-    // 配置文件查找：显式 MEMLINK_CONFIG 优先且只认它；否则兼容原有相对路径查找
+    // 配置文件查找：显式 EDGE_MEM_CONFIG 优先且只认它；否则兼容原有相对路径查找
     std::vector<std::string> configPaths;
-    const char* envCfg = std::getenv("MEMLINK_CONFIG");
+    const char* envCfg = std::getenv("EDGE_MEM_CONFIG");
     if (envCfg && envCfg[0] != '\0') {
         configPaths.push_back(envCfg);
     } else {
@@ -186,7 +186,7 @@ void ConfigManager::setVlmApiUrl(const std::string& vlmApiUrl) {
 
 // 数据库配置
 std::string ConfigManager::getDatabasePath() const {
-    return getConfig("database.db_path", "memlink.db");
+    return getConfig("database.db_path", "edge-mem.db");
 }
 
 void ConfigManager::setDatabasePath(const std::string& dbPath) {
@@ -220,7 +220,7 @@ void ConfigManager::setMultimodalModelName(const std::string& modelName) {
     setConfig("model.multimodal_model_name", modelName);
 }
 
-// 端侧推理配置（仅 MEMLINK_ENABLE_EDGE 构建使用）
+// 端侧推理配置（仅 EDGE_MEM_ENABLE_EDGE 构建使用）
 std::string ConfigManager::getEdgeEmbeddingModelPath() const {
     return getConfig("edge.embedding_model_path", "");
 }

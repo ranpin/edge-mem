@@ -1,13 +1,13 @@
 // ============================================================================
-// memlink CLI（Q6 + 易用性迭代 1）
+// edge-mem CLI（Q6 + 易用性迭代 1）
 // ----------------------------------------------------------------------------
-//   memlink remember --user "..." --assistant "..."      # 对话 → 提取 → 消解 → 入库（一步到位）
-//   memlink extract  --user "..." --assistant "..."     # 只提取候选事实
-//   memlink ingest   "..." --type semantic              # 跳过提取，直接消解+存储
-//   memlink recall   "..." --top 4 [--type episodic] [--history] [--flat]
-//   memlink update   <id> "..." / remove <id>
-//   memlink list [--type T] [--invalid] / history <id> / stats
-//   memlink doctor                                      # 配置/模型/DB/LLM 自检
+//   edge-mem remember --user "..." --assistant "..."      # 对话 → 提取 → 消解 → 入库（一步到位）
+//   edge-mem extract  --user "..." --assistant "..."     # 只提取候选事实
+//   edge-mem ingest   "..." --type semantic              # 跳过提取，直接消解+存储
+//   edge-mem recall   "..." --top 4 [--type episodic] [--history] [--flat]
+//   edge-mem update   <id> "..." / remove <id>
+//   edge-mem list [--type T] [--invalid] / history <id> / stats
+//   edge-mem doctor                                      # 配置/模型/DB/LLM 自检
 //
 // 全局选项（任意位置）：--config <path> --db <path> --json
 // 应用层只依赖接口层门面 MemorySystem，不直接碰 core 三件套（Store/Resolver/Extractor）。
@@ -37,7 +37,7 @@ static bool g_json = false;
 
 static void usage() {
     std::cerr <<
-        "用法: memlink <命令> [参数] [--config PATH] [--db PATH] [--json]\n"
+        "用法: edge-mem <命令> [参数] [--config PATH] [--db PATH] [--json]\n"
         "  remember --user \"...\" [--assistant \"...\"] [--owner U] [--scope S] [--authority A]\n"
         "            [--session ID] [--turn N]          对话 → 提取 → 消解 → 入库\n"
         "  extract  --user \"...\" [--assistant \"...\"]   只提取候选事实\n"
@@ -180,14 +180,14 @@ int main(int argc, char** argv) {
     g_json = takeFlag(raw, "--json");
 
     if (configOpt.empty()) {
-        const char* envCfg = std::getenv("MEMLINK_CONFIG");
+        const char* envCfg = std::getenv("EDGE_MEM_CONFIG");
         if (envCfg) configOpt = envCfg;
     }
     if (!configOpt.empty()) {
 #ifdef _WIN32
-        _putenv_s("MEMLINK_CONFIG", configOpt.c_str());
+        _putenv_s("EDGE_MEM_CONFIG", configOpt.c_str());
 #else
-        setenv("MEMLINK_CONFIG", configOpt.c_str(), 1);
+        setenv("EDGE_MEM_CONFIG", configOpt.c_str(), 1);
 #endif
     }
 
@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
     const std::string cmd = raw[0];
     std::vector<std::string> args(raw.begin() + 1, raw.end());
 
-    // 常驻子命令自带运行时（MemlinkRuntime），不经过下面的 CLI 默认 DB/config 初始化。
+    // 常驻子命令自带运行时（EdgeMemRuntime），不经过下面的 CLI 默认 DB/config 初始化。
     if (cmd == "mcp" || cmd == "serve") {
         std::vector<std::string> sub;
         sub.reserve(args.size() + 4);
@@ -217,10 +217,10 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // DB 路径：--db > MEMLINK_DB > config [database] db_path（相对配置文件目录）> 旧默认
+    // DB 路径：--db > EDGE_MEM_DB > config [database] db_path（相对配置文件目录）> 旧默认
     std::string dbPath = dbOpt;
     if (dbPath.empty()) {
-        const char* envDb = std::getenv("MEMLINK_DB");
+        const char* envDb = std::getenv("EDGE_MEM_DB");
         if (envDb && envDb[0] != '\0') dbPath = envDb;
     }
     if (dbPath.empty()) {
@@ -230,7 +230,7 @@ int main(int argc, char** argv) {
             if (p.is_relative()) p = std::filesystem::path(cfg.getConfigDir()) / p;
             dbPath = p.lexically_normal().string();
         } else {
-            dbPath = "../database/memlink.db";
+            dbPath = "../database/edge-mem.db";
         }
     }
     {
@@ -324,7 +324,7 @@ int main(int argc, char** argv) {
             j["error"] = msg;
             emitJson(j);
         }
-        std::cerr << "store 未就绪: " << msg << "\n（运行 memlink doctor 查看排查）\n";
+        std::cerr << "store 未就绪: " << msg << "\n（运行 edge-mem doctor 查看排查）\n";
         return 1;
     }
 

@@ -1,11 +1,11 @@
 ---
-name: memlink-memory
-description: 使用 memlink 本地长期记忆（MCP 工具 memory_search / memory_remember / memory_history / memory_list / memory_forget / memory_stats）。当用户提到之前的对话、个人偏好、长期事实（住址、称呼、习惯、设备、项目约定）、过去发生的事、操作步骤，或要求“记住/忘记/我之前说过什么”时使用。
+name: edge-mem-memory
+description: 使用 edge-mem 本地长期记忆（MCP 工具 memory_search / memory_remember / memory_history / memory_list / memory_forget / memory_stats）。当用户提到之前的对话、个人偏好、长期事实（住址、称呼、习惯、设备、项目约定）、过去发生的事、操作步骤，或要求“记住/忘记/我之前说过什么”时使用。
 ---
 
-# memlink 本地长期记忆
+# edge-mem 本地长期记忆
 
-memlink 是运行在本机（如 Jetson Orin）的离线长期记忆库，通过 MCP 工具读写。它**只存长期有用的事实、偏好、经历和步骤**，不做聊天记录归档。
+edge-mem 是运行在本机（如 Jetson Orin）的离线长期记忆库，通过 MCP 工具读写。它**只存长期有用的事实、偏好、经历和步骤**，不做聊天记录归档。
 
 ## 何时检索（memory_search）
 

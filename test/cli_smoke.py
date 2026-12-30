@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""memlink CLI 回归冒烟（自带 mock OpenAI 服务，不需要真实 4B LLM / GPU）。
+"""edge-mem CLI 回归冒烟（自带 mock OpenAI 服务，不需要真实 4B LLM / GPU）。
 
 用法:
-  python3 test/cli_smoke.py [--bin build/memlink]
+  python3 test/cli_smoke.py [--bin build/edge-mem]
                            [--embedding-model /opt/models/bge-small-zh/model_int8.onnx]
                            [--tokenizer /opt/models/bge-small-zh/tokenizer.json]
 
@@ -113,19 +113,19 @@ def read_jsonl(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bin", default=os.path.join(REPO, "build", "memlink"))
+    ap.add_argument("--bin", default=os.path.join(REPO, "build", "edge-mem"))
     ap.add_argument("--embedding-model", default="/opt/models/bge-small-zh/model_int8.onnx")
     ap.add_argument("--tokenizer", default="/opt/models/bge-small-zh/tokenizer.json")
     args = ap.parse_args()
 
     bin_path = os.path.abspath(args.bin)
     if not os.path.isfile(bin_path):
-        sys.exit(f"找不到 memlink 可执行文件: {bin_path}（--bin 指定）")
+        sys.exit(f"找不到 edge-mem 可执行文件: {bin_path}（--bin 指定）")
     for p in (args.embedding_model, args.tokenizer):
         if not os.path.isfile(p):
             sys.exit(f"找不到模型文件: {p}")
 
-    tmp = tempfile.mkdtemp(prefix="memlink-cli-")
+    tmp = tempfile.mkdtemp(prefix="edge-mem-cli-")
     mock_port = free_port()
     mock = subprocess.Popen(
         [sys.executable, os.path.join(HERE, "mock_llm_server.py"), str(mock_port)],
@@ -133,7 +133,7 @@ def main():
     try:
         if not wait_http(f"http://127.0.0.1:{mock_port}/health"):
             raise AssertionError("mock LLM 未就绪")
-        cfg = os.path.join(tmp, "memlink-test.ini")
+        cfg = os.path.join(tmp, "edge-mem-test.ini")
         write_config(cfg, mock_port, args.embedding_model, args.tokenizer)
         cli = Cli(bin_path, tmp)
 
@@ -202,7 +202,7 @@ def main():
         check(e1["ok"] is True and e1["count"] == 6 and e1["file"] == exp_file, "export 摘要 count=6")
         lines = read_jsonl(exp_file)
         header, records = lines[0], lines[1:]
-        check(header["format"] == "memlink-export" and header["version"] == 1, "导出首行为格式表头")
+        check(header["format"] == "edge-mem-export" and header["version"] == 1, "导出首行为格式表头")
         check(header["count"] == 6 and header["embed_model"] == st["embed_model"] and header["dim"] == st["dim"],
               "表头携带 count / embedding 模型 / 维度")
         check(len(records) == 6, "导出 6 条记录（含失效版本）")
@@ -284,7 +284,7 @@ def main():
         print("== import：坏文件整份回滚 ==")
         bad = os.path.join(tmp, "bad.jsonl")
         with open(bad, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"format": "memlink-export", "version": 1}) + "\n")
+            f.write(json.dumps({"format": "edge-mem-export", "version": 1}) + "\n")
             f.write(json.dumps({"id": 1, "type": "semantic", "content": "合法的一条"}, ensure_ascii=False) + "\n")
             f.write(json.dumps({"id": 2, "type": "bogus", "content": "非法类型"}, ensure_ascii=False) + "\n")
         rot_db = os.path.join(tmp, "rollback.db")

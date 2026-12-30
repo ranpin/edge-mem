@@ -12,6 +12,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <json/json.h>
@@ -182,7 +183,7 @@ int runExportCommand(const std::vector<std::string>& args, StorageManager& stora
     if (!scope.empty()) sqlite3_bind_text(stmt, bi++, scope.c_str(), -1, SQLITE_TRANSIENT);
 
     Json::Value header(Json::objectValue);
-    header["format"] = "memlink-export";
+    header["format"] = "edge-mem-export";
     header["version"] = kExportVersion;
     header["exported_at"] = utcNow();
     header["embed_model"] = mem.embedModelTag();
@@ -386,14 +387,14 @@ int runImportCommand(const std::vector<std::string>& args, StorageManager& stora
         }
         if (j.isObject() && j.isMember("format")) {
             const std::string fmt = jStr(j, "format");
-            if (fmt != "memlink-export") {
+            if (fmt != "edge-mem-export") {
                 std::cerr << "import: 第 " << lineNo << " 行表头 format 不支持: " << fmt << "\n";
                 return 1;
             }
             const int ver = jInt(j, "version", 1);
             if (ver > kExportVersion) {
                 std::cerr << "import: 导出文件版本 " << ver << " 高于当前支持的 "
-                          << kExportVersion << "，请升级 memlink\n";
+                          << kExportVersion << "，请升级 edge-mem\n";
                 return 1;
             }
             haveHeader = true;
@@ -460,11 +461,29 @@ int runImportCommand(const std::vector<std::string>& args, StorageManager& stora
     if (sqlite3_prepare_v2(db, preserveIds ? kInsertWithId : kInsertAuto, -1, &ins, nullptr) != SQLITE_OK) {
         return abort(std::string("prepare insert 失败: ") + sqlite3_errmsg(db));
     }
-    sqlite3_stmt* dup = nullptr;
-    if (sqlite3_prepare_v2(db, "SELECT id FROM memory WHERE content = ? AND type = ? AND owner = ? AND scope = ? LIMIT 1",
-                           -1, &dup, nullptr) != SQLITE_OK) {
-        sqlite3_finalize(ins);
-        return abort(std::string("prepare dup 失败: ") + sqlite3_errmsg(db));
+    // 重复检测索引：同内容+类型+owner+scope → 已有 id。整表一次读入内存，
+    // 避免每条记录做一次无索引全表扫描（1 万条导入从 O(N²) 降到 O(N)）。
+    std::unordered_map<std::string, int> dupIndex;
+    auto dupKey = [](const ImpRecord& r, const std::string& owner, const std::string& scope) {
+        std::string k;
+        k.reserve(r.content.size() + r.type.size() + owner.size() + scope.size() + 3);
+        k += r.content; k += '\x1f'; k += r.type; k += '\x1f'; k += owner; k += '\x1f'; k += scope;
+        return k;
+    };
+    {
+        sqlite3_stmt* existing = nullptr;
+        if (sqlite3_prepare_v2(db, "SELECT id, content, type, owner, scope FROM memory",
+                               -1, &existing, nullptr) != SQLITE_OK) {
+            sqlite3_finalize(ins);
+            return abort(std::string("读取现有记忆失败: ") + sqlite3_errmsg(db));
+        }
+        while (sqlite3_step(existing) == SQLITE_ROW) {
+            std::string k;
+            k += colText(existing, 1); k += '\x1f'; k += colText(existing, 2); k += '\x1f';
+            k += colText(existing, 3); k += '\x1f'; k += colText(existing, 4);
+            dupIndex.emplace(std::move(k), sqlite3_column_int(existing, 0));
+        }
+        sqlite3_finalize(existing);
     }
 
     std::map<int, int> idMap;          // 旧 id → 新 id
@@ -476,25 +495,17 @@ int runImportCommand(const std::vector<std::string>& args, StorageManager& stora
     for (size_t i = 0; i < records.size(); ++i) {
         const ImpRecord& r = records[i];
         // 重复跳过：同内容 + 同类型 + 同 owner/scope 已存在
-        sqlite3_reset(dup);
-        sqlite3_clear_bindings(dup);
-        sqlite3_bind_text(dup, 1, r.content.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(dup, 2, r.type.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(dup, 3, r.owner.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(dup, 4, r.scope.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(dup) == SQLITE_ROW) {
-            const int existingId = sqlite3_column_int(dup, 0);
-            if (r.srcId > 0 && idMap.find(r.srcId) == idMap.end()) idMap[r.srcId] = existingId;
+        const std::string key = dupKey(r, r.owner, r.scope);
+        auto dupIt = dupIndex.find(key);
+        if (dupIt != dupIndex.end()) {
+            if (r.srcId > 0 && idMap.find(r.srcId) == idMap.end()) idMap[r.srcId] = dupIt->second;
             ++skipped;
-            sqlite3_reset(dup);
             continue;
         }
-        sqlite3_reset(dup);
 
         const std::vector<float> emb = mem.store().embedText(r.content);
         if (emb.empty()) {
             sqlite3_finalize(ins);
-            sqlite3_finalize(dup);
             return abort("embedding 失败（embedding 模型未就绪？）");
         }
         const std::string blob = VectorSerializer::serialize(emb);
@@ -506,7 +517,6 @@ int runImportCommand(const std::vector<std::string>& args, StorageManager& stora
         if (preserveIds) {
             if (r.srcId <= 0) {
                 sqlite3_finalize(ins);
-                sqlite3_finalize(dup);
                 return abort("第 " + std::to_string(i + 1) + " 条记录缺少正整数 id（保留 id 模式需要）");
             }
             sqlite3_bind_int(ins, b++, r.srcId);
@@ -532,16 +542,15 @@ int runImportCommand(const std::vector<std::string>& args, StorageManager& stora
         if (sqlite3_step(ins) != SQLITE_DONE) {
             const std::string msg = std::string("插入第 ") + std::to_string(i + 1) + " 条失败: " + sqlite3_errmsg(db);
             sqlite3_finalize(ins);
-            sqlite3_finalize(dup);
             return abort(msg);
         }
         const int newId = preserveIds ? r.srcId : static_cast<int>(sqlite3_last_insert_rowid(db));
         if (r.srcId > 0) idMap[r.srcId] = newId;
+        dupIndex.emplace(key, newId);
         pending.push_back(Pending{newId, r.supersededBy, r.supersedes});
         ++imported;
     }
     sqlite3_finalize(ins);
-    sqlite3_finalize(dup);
 
     // 重映射版本链：旧 id → 新 id；找不到对应（目标非空且未导入）则清 0
     auto mapLink = [&](int oldId) -> int {

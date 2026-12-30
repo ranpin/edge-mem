@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include "infra/llm/QwenAPI.h"
@@ -178,8 +179,21 @@ bool QwenAPI::probe_local(int timeoutSec, std::string* detail) const {
 }
 
 QwenChatCompletionResponse QwenAPI::chat_completion(const QwenChatCompletionRequest& request) {
-    CURL* curl = curl_easy_init();
     QwenChatCompletionResponse response;
+    // 离线/未配置 LLM 时快速失败：不再向 DashScope 发一个必然失败的请求（空 key 约 200ms 才返回）。
+    // 消解器见到 "Error:" 会立刻回退 CREATE（System-1 路径），保证直写 ingest 延迟稳定。
+    if (!shouldUseLocalAPI() && api_key_.empty()) {
+        if (const char* envKey = std::getenv("DASHSCOPE_API_KEY"); envKey && envKey[0]) {
+            api_key_ = envKey;
+        } else {
+            api_key_ = ConfigManager::getInstance().getApiKey();
+        }
+        if (api_key_.empty()) {
+            response.content = "Error: LLM 未配置（config.ini [api] local_url 为空，且未设置 DASHSCOPE_API_KEY / [api] key）";
+            return response;
+        }
+    }
+    CURL* curl = curl_easy_init();
     
     if (curl) {
         // 确定使用的API端点

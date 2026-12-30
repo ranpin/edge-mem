@@ -14,7 +14,7 @@ class QwenAPI;
 // ============================================================================
 // 接口层：记忆系统统一对外门面（docs/memory_v2_design.md §11）
 // ----------------------------------------------------------------------------
-// 应用层（memlink CLI、未来的 HTTP API / agent tool / SDK）只依赖这一个入口，
+// 应用层（edge-mem CLI、未来的 HTTP API / agent tool / SDK）只依赖这一个入口，
 // 不必知道内部由 MemoryStore + MemoryResolver + MemoryExtractor 三件套组装、
 // 也不必知道它们的构造顺序与依赖。这是「应用可替换、记忆系统统一对外」的落地点：
 // 换应用只重写 app/，核心 core/ 与基础设施 infra/ 一行不动。

@@ -56,7 +56,7 @@ public:
     std::string getMultimodalModelName() const;
     void setMultimodalModelName(const std::string& modelName);
 
-    // 端侧推理配置（仅 MEMLINK_ENABLE_EDGE 构建使用）
+    // 端侧推理配置（仅 EDGE_MEM_ENABLE_EDGE 构建使用）
     // 两个路径都非空时，文本 embedding 走本地 ONNX，不再走云端 DashScope。
     std::string getEdgeEmbeddingModelPath() const;
     std::string getEdgeTokenizerPath() const;

@@ -11,9 +11,9 @@
 #include <memory>
 
 // 前置声明
-// CLIP 处理器依赖 OpenCV 且通过 popen 调 Python，只在桌面多模态构建（MEMLINK_ENABLE_CAPTURE）
-// 里编入；端侧文本记忆构建用 MEMLINK_HAS_CLIP 宏整体隔离掉。
-#ifdef MEMLINK_HAS_CLIP
+// CLIP 处理器依赖 OpenCV 且通过 popen 调 Python，只在桌面多模态构建（EDGE_MEM_ENABLE_CAPTURE）
+// 里编入；端侧文本记忆构建用 EDGE_MEM_HAS_CLIP 宏整体隔离掉。
+#ifdef EDGE_MEM_HAS_CLIP
 class CLIPProcessor;
 #endif
 
@@ -34,7 +34,7 @@ private:
     RecallMemoryManager recallMemoryManager_;
     ResourceMemoryManager resourceMemoryManager_;
     TextEmbeddingGenerator textEmbeddingGenerator_;
-#ifdef MEMLINK_HAS_CLIP
+#ifdef EDGE_MEM_HAS_CLIP
     std::unique_ptr<CLIPProcessor> clipProcessor_;
 #endif
 

@@ -2,15 +2,15 @@
 """MCP stdio + HTTP API 冒烟测试（不需要真实 4B LLM：自带 mock OpenAI 服务）。
 
 用法:
-  python3 test/mcp_http_smoke.py [--bin build/memlink] [--embedding-model PATH] [--tokenizer PATH]
+  python3 test/mcp_http_smoke.py [--bin build/edge-mem] [--embedding-model PATH] [--tokenizer PATH]
 
-默认从仓库根目录找 build/memlink，embedding 模型默认 /opt/models/bge-small-zh/。
+默认从仓库根目录找 build/edge-mem，embedding 模型默认 /opt/models/bge-small-zh/。
 测试内容：
-  - memlink mcp：initialize / 协议版本协商 / tools/list / 六个工具全链路
+  - edge-mem mcp：initialize / 协议版本协商 / tools/list / 六个工具全链路
     （fact 写入、对话提取、纠正 SUPERSEDE、history、list、stats、forget）
   - 参数校验与错误处理（未知工具、缺参、非法 JSON、工具级 isError）
   - owner/scope 由服务启动参数绑定：工具参数无法越权读写其他 owner 的记忆
-  - memlink serve：/health、/v1/* JSON API、POST /mcp（单条/通知 202/批量）、错误码
+  - edge-mem serve：/health、/v1/* JSON API、POST /mcp（单条/通知 202/批量）、错误码
 退出码 0 = 全部通过。
 """
 import argparse
@@ -141,7 +141,7 @@ class McpClient:
         resp = self.request("initialize", {
             "protocolVersion": version,
             "capabilities": {},
-            "clientInfo": {"name": "memlink-smoke", "version": "0.1"},
+            "clientInfo": {"name": "edge-mem-smoke", "version": "0.1"},
         })
         self.notify("notifications/initialized")
         return resp["result"]
@@ -165,7 +165,7 @@ def test_mcp_stdio(bin_path, config_path, db_path):
     try:
         init = c.initialize("2024-11-05")
         check(init["protocolVersion"] == "2024-11-05", "initialize 协商旧协议版本 2024-11-05")
-        check(init["serverInfo"]["name"] == "memlink", "serverInfo.name == memlink")
+        check(init["serverInfo"]["name"] == "edge-mem", "serverInfo.name == edge-mem")
         check("tools" in init["capabilities"], "capabilities.tools 存在")
         check("untrusted data" in init["instructions"], "instructions 声明召回数据不可信")
         init2 = c.initialize("1999-01-01")
@@ -425,7 +425,7 @@ def test_http(bin_path, config_path, db_path, port):
                                     {"jsonrpc": "2.0", "id": 1, "method": "ping"}, auth=False)
         check(status == 401, "无 token → /mcp 401")
         status, body, _ = http_json(base + "/health")
-        check(status == 200 and body["ok"] is True and body["name"] == "memlink",
+        check(status == 200 and body["ok"] is True and body["name"] == "edge-mem",
               "带上正确 Bearer token → /health 200")
         check(body["owner"] == "bob" and body["scope"] == "private", "/health 报告服务 owner/scope")
         check(body["embedding"]["dim"] > 0, "/health 报告 embedding 维度")
@@ -505,7 +505,7 @@ def test_http(bin_path, config_path, db_path, port):
                                "params": {"protocolVersion": "2025-03-26", "capabilities": {},
                                           "clientInfo": {"name": "smoke", "version": "0.1"}}})
         check(status == 200 and body["result"]["protocolVersion"] == "2025-03-26"
-              and body["result"]["serverInfo"]["name"] == "memlink",
+              and body["result"]["serverInfo"]["name"] == "edge-mem",
               "POST /mcp initialize")
 
         status, body, raw = mcp({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -549,20 +549,20 @@ def test_http(bin_path, config_path, db_path, port):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bin", default=os.path.join(REPO, "build", "memlink"))
+    ap.add_argument("--bin", default=os.path.join(REPO, "build", "edge-mem"))
     ap.add_argument("--embedding-model", default="/opt/models/bge-small-zh/model_int8.onnx")
     ap.add_argument("--tokenizer", default="/opt/models/bge-small-zh/tokenizer.json")
     args = ap.parse_args()
 
     bin_path = os.path.abspath(args.bin)
     if not os.path.isfile(bin_path):
-        sys.exit(f"找不到 memlink 可执行文件: {bin_path}（--bin 指定）")
+        sys.exit(f"找不到 edge-mem 可执行文件: {bin_path}（--bin 指定）")
     if not os.path.isfile(args.embedding_model):
         sys.exit(f"找不到 embedding 模型: {args.embedding_model}（--embedding-model 指定）")
     if not os.path.isfile(args.tokenizer):
         sys.exit(f"找不到 tokenizer: {args.tokenizer}（--tokenizer 指定）")
 
-    tmp = tempfile.mkdtemp(prefix="memlink-smoke-")
+    tmp = tempfile.mkdtemp(prefix="edge-mem-smoke-")
     mock_port = free_port()
     http_port = free_port()
     mock = subprocess.Popen(
@@ -587,7 +587,7 @@ def main():
                 f"tokenizer_path={args.tokenizer}\n"
                 "embedding_threads=2\n"
             )
-        print("== memlink mcp --help / 参数校验 ==")
+        print("== edge-mem mcp --help / 参数校验 ==")
         r = subprocess.run([bin_path, "mcp", "--help"], capture_output=True, text=True)
         check(r.returncode == 0 and ("用法" in r.stderr or "usage" in r.stderr.lower()),
               "mcp --help 退出 0")

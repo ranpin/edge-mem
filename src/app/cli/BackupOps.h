@@ -1,5 +1,5 @@
-#ifndef MEMLINK_APP_CLI_BACKUP_OPS_H
-#define MEMLINK_APP_CLI_BACKUP_OPS_H
+#ifndef EDGE_MEM_APP_CLI_BACKUP_OPS_H
+#define EDGE_MEM_APP_CLI_BACKUP_OPS_H
 
 #include <iosfwd>
 #include <string>
@@ -25,4 +25,4 @@ int runBatchRemoveCommand(const std::vector<std::string>& args, StorageManager& 
 // 这些子命令的用法说明（写到 stderr）
 void printBackupUsage(std::ostream& os);
 
-#endif // MEMLINK_APP_CLI_BACKUP_OPS_H
+#endif // EDGE_MEM_APP_CLI_BACKUP_OPS_H

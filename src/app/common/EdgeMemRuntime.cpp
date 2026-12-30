@@ -1,4 +1,4 @@
-#include "app/common/MemlinkRuntime.h"
+#include "app/common/EdgeMemRuntime.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -10,9 +10,9 @@ namespace {
 void setConfigEnv(const std::string& path) {
     if (path.empty()) return;
 #ifdef _WIN32
-    _putenv_s("MEMLINK_CONFIG", path.c_str());
+    _putenv_s("EDGE_MEM_CONFIG", path.c_str());
 #else
-    setenv("MEMLINK_CONFIG", path.c_str(), 1);
+    setenv("EDGE_MEM_CONFIG", path.c_str(), 1);
 #endif
 }
 
@@ -23,7 +23,7 @@ std::string getEnv(const char* name) {
 
 }  // namespace
 
-MemlinkRuntime::MemlinkRuntime(Options opt) : options_(std::move(opt)) {
+EdgeMemRuntime::EdgeMemRuntime(Options opt) : options_(std::move(opt)) {
     if (options_.owner.empty()) options_.owner = "user";
     if (options_.scope.empty()) options_.scope = "private";
 
@@ -34,9 +34,9 @@ MemlinkRuntime::MemlinkRuntime(Options opt) : options_(std::move(opt)) {
         return;
     }
 
-    // DB 路径：--db > MEMLINK_DB > config [database] db_path（相对配置文件目录）> 旧默认
+    // DB 路径：--db > EDGE_MEM_DB > config [database] db_path（相对配置文件目录）> 旧默认
     dbPath_ = options_.dbPath;
-    if (dbPath_.empty()) dbPath_ = getEnv("MEMLINK_DB");
+    if (dbPath_.empty()) dbPath_ = getEnv("EDGE_MEM_DB");
     if (dbPath_.empty()) {
         const std::string cfgDb = cfg.getDatabasePath();
         if (!cfgDb.empty()) {
@@ -44,7 +44,7 @@ MemlinkRuntime::MemlinkRuntime(Options opt) : options_(std::move(opt)) {
             if (p.is_relative()) p = std::filesystem::path(cfg.getConfigDir()) / p;
             dbPath_ = p.lexically_normal().string();
         } else {
-            dbPath_ = "../database/memlink.db";
+            dbPath_ = "../database/edge-mem.db";
         }
     }
     {
@@ -71,9 +71,9 @@ MemlinkRuntime::MemlinkRuntime(Options opt) : options_(std::move(opt)) {
     }
 }
 
-MemlinkRuntime::~MemlinkRuntime() = default;
+EdgeMemRuntime::~EdgeMemRuntime() = default;
 
-GovernanceFilter MemlinkRuntime::gov() const {
+GovernanceFilter EdgeMemRuntime::gov() const {
     GovernanceFilter g;
     g.owner = options_.owner;
     g.scope = options_.scope;

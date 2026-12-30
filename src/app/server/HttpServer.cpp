@@ -18,8 +18,8 @@
 
 #include <json/json.h>
 
-#include "app/common/MemlinkRuntime.h"
-#include "app/common/MemlinkService.h"
+#include "app/common/EdgeMemRuntime.h"
+#include "app/common/EdgeMemService.h"
 #include "app/mcp/McpServer.h"
 
 namespace {
@@ -304,7 +304,7 @@ int handleMcpHttp(const std::string& body, McpHandler& handler, Json::Value& out
     return 200;
 }
 
-void routeRequest(const HttpRequest& req, MemlinkRuntime& rt, MemlinkService& svc,
+void routeRequest(const HttpRequest& req, EdgeMemRuntime& rt, EdgeMemService& svc,
                   McpHandler& mcp, int& status, Json::Value& out, bool& hasBody) {
     status = 200;
     hasBody = true;
@@ -321,7 +321,7 @@ void routeRequest(const HttpRequest& req, MemlinkRuntime& rt, MemlinkService& sv
     if (path == "/health") {
         if (m != "GET") { status = 405; out = errorBody("method not allowed"); return; }
         out["ok"] = true;
-        out["name"] = "memlink";
+        out["name"] = "edge-mem";
         out["version"] = kServerVersion;
         out["owner"] = rt.owner();
         out["scope"] = rt.scope();
@@ -350,7 +350,7 @@ void routeRequest(const HttpRequest& req, MemlinkRuntime& rt, MemlinkService& sv
         if (!requirePost()) return;
         Json::Value body;
         if (!parseJsonObject(req.body, body)) { status = 400; out = errorBody("请求体必须是 JSON 对象"); return; }
-        MemlinkService::SearchParams p;
+        EdgeMemService::SearchParams p;
         std::string err;
         if (!readReqString(body, "query", p.query, err) ||
             !readOptInt(body, "top_k", p.topK, err) ||
@@ -371,7 +371,7 @@ void routeRequest(const HttpRequest& req, MemlinkRuntime& rt, MemlinkService& sv
         if (!requirePost()) return;
         Json::Value body;
         if (!parseJsonObject(req.body, body)) { status = 400; out = errorBody("请求体必须是 JSON 对象"); return; }
-        MemlinkService::RememberParams p;
+        EdgeMemService::RememberParams p;
         std::string err;
         if (path == "/v1/ingest") {
             if (!readReqString(body, "text", p.fact, err) ||
@@ -471,12 +471,12 @@ void routeRequest(const HttpRequest& req, MemlinkRuntime& rt, MemlinkService& sv
 
 int runHttpServer(const std::vector<std::string>& args) {
     if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
-        std::cerr << "用法: memlink serve [--host 127.0.0.1] [--port 8787] [--config PATH] [--db PATH]\n"
+        std::cerr << "用法: edge-mem serve [--host 127.0.0.1] [--port 8787] [--config PATH] [--db PATH]\n"
                   << "                    [--owner U] [--scope private|shared] [--token TOKEN]\n"
                   << "  HTTP JSON API：GET /health /v1/stats；POST /v1/recall /v1/remember /v1/ingest\n"
                   << "  /v1/history /v1/list /v1/forget；GET /v1/history?id=N\n"
                   << "  MCP Streamable HTTP（无状态）：POST /mcp\n"
-                  << "  --token（或环境变量 MEMLINK_SERVE_TOKEN）：要求所有请求带\n"
+                  << "  --token（或环境变量 EDGE_MEM_SERVE_TOKEN）：要求所有请求带\n"
                   << "    Authorization: Bearer <token>；不设则无鉴权（默认只监听回环地址）\n";
         return 0;
     }
@@ -485,34 +485,34 @@ int runHttpServer(const std::vector<std::string>& args) {
     const std::string portStr = optValue(args, "--port", "8787");
     std::string serveToken = optValue(args, "--token");
     if (serveToken.empty()) {
-        if (const char* envTok = std::getenv("MEMLINK_SERVE_TOKEN")) serveToken = envTok;
+        if (const char* envTok = std::getenv("EDGE_MEM_SERVE_TOKEN")) serveToken = envTok;
     }
     int port = 0;
     try { port = std::stoi(portStr); } catch (...) { port = 0; }
     if (port < 1 || port > 65535) {
-        std::cerr << "memlink serve: --port 无效: " << portStr << "\n";
+        std::cerr << "edge-mem serve: --port 无效: " << portStr << "\n";
         return 2;
     }
 
-    MemlinkRuntime::Options opt;
+    EdgeMemRuntime::Options opt;
     opt.configPath = optValue(args, "--config");
     opt.dbPath = optValue(args, "--db");
     opt.owner = optValue(args, "--owner", "user");
     opt.scope = optValue(args, "--scope", "private");
     if (opt.scope != "private" && opt.scope != "shared") {
-        std::cerr << "memlink serve: --scope 只能是 private 或 shared\n";
+        std::cerr << "edge-mem serve: --scope 只能是 private 或 shared\n";
         return 2;
     }
-    if (std::getenv("MEMLINK_CONFIG") && opt.configPath.empty()) {
-        opt.configPath = std::getenv("MEMLINK_CONFIG");
+    if (std::getenv("EDGE_MEM_CONFIG") && opt.configPath.empty()) {
+        opt.configPath = std::getenv("EDGE_MEM_CONFIG");
     }
 
-    MemlinkRuntime rt(opt);
+    EdgeMemRuntime rt(opt);
     if (!rt.ready()) {
-        std::cerr << "memlink serve 未就绪: " << rt.initError() << "\n";
+        std::cerr << "edge-mem serve 未就绪: " << rt.initError() << "\n";
         return 1;
     }
-    MemlinkService svc(rt);
+    EdgeMemService svc(rt);
     McpHandler mcp(svc);
 
     std::signal(SIGPIPE, SIG_IGN);
@@ -528,7 +528,7 @@ int runHttpServer(const std::vector<std::string>& args) {
     addr.sin_family = AF_INET;
     addr.sin_port = htons(static_cast<uint16_t>(port));
     if (::inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1) {
-        std::cerr << "memlink serve: --host 需为 IPv4 地址（如 127.0.0.1 或 0.0.0.0）: " << host << "\n";
+        std::cerr << "edge-mem serve: --host 需为 IPv4 地址（如 127.0.0.1 或 0.0.0.0）: " << host << "\n";
         ::close(srv);
         return 2;
     }
@@ -543,13 +543,13 @@ int runHttpServer(const std::vector<std::string>& args) {
         return 1;
     }
 
-    std::cerr << "[memlink] HTTP API listening on http://" << host << ":" << port
+    std::cerr << "[edge-mem] HTTP API listening on http://" << host << ":" << port
               << " (owner=" << rt.owner() << ", scope=" << rt.scope() << ", version="
               << kServerVersion << ", auth=" << (serveToken.empty() ? "off" : "bearer")
               << ")\n" << std::flush;
     const bool loopback = (host == "127.0.0.1");
     if (!loopback && serveToken.empty()) {
-        std::cerr << "[memlink] 注意：HTTP API 未启用鉴权（未设 --token），当前绑定 " << host
+        std::cerr << "[edge-mem] 注意：HTTP API 未启用鉴权（未设 --token），当前绑定 " << host
                   << "；请只在可信网络使用、启用 --token，或放在鉴权代理之后。\n" << std::flush;
     }
 
@@ -559,7 +559,7 @@ int runHttpServer(const std::vector<std::string>& args) {
         const int cfd = ::accept(srv, reinterpret_cast<sockaddr*>(&cli), &clen);
         if (cfd < 0) {
             if (errno == EINTR) continue;
-            std::cerr << "[memlink] accept 失败: " << std::strerror(errno) << "\n";
+            std::cerr << "[edge-mem] accept 失败: " << std::strerror(errno) << "\n";
             break;
         }
         timeval tv{};

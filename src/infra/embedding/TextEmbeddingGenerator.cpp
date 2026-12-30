@@ -13,7 +13,7 @@
 TextEmbeddingGenerator::TextEmbeddingGenerator(StorageManager* storage) : storage_(storage) {
     ConfigManager& cfg = ConfigManager::getInstance();
 
-#ifdef MEMLINK_HAS_EDGE
+#ifdef EDGE_MEM_HAS_EDGE
     const std::string model_path = cfg.getEdgeEmbeddingModelPath();
     const std::string tok_path = cfg.getEdgeTokenizerPath();
     if (!model_path.empty() || !tok_path.empty()) {
@@ -52,18 +52,18 @@ TextEmbeddingGenerator::TextEmbeddingGenerator(StorageManager* storage) : storag
         return;
     }
 
-#ifdef MEMLINK_HAS_EDGE
+#ifdef EDGE_MEM_HAS_EDGE
     error_ = "未配置 embedding：请在 config.ini [edge] 填写 embedding_model_path 与 tokenizer_path "
              "（或设置 DASHSCOPE_API_KEY 走云端兼容路径）";
 #else
-    error_ = "此构建未启用端侧推理（MEMLINK_ENABLE_EDGE=OFF），且未设置 DASHSCOPE_API_KEY";
+    error_ = "此构建未启用端侧推理（EDGE_MEM_ENABLE_EDGE=OFF），且未设置 DASHSCOPE_API_KEY";
 #endif
 }
 
 std::vector<float> TextEmbeddingGenerator::generateTextEmbedding(const std::string& text) {
     if (!ready_) return {};
 
-#ifdef MEMLINK_HAS_EDGE
+#ifdef EDGE_MEM_HAS_EDGE
     if (edge_ready_) {
         std::vector<int> ids = edgeTokenizer_->encode(text, 128);
         std::vector<std::vector<int64_t>> ids_b{std::vector<int64_t>(ids.begin(), ids.end())};

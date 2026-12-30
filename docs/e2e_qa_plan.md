@@ -1,4 +1,4 @@
-# 端到端 QA 评测方案（Q8）：memlink vs 朴素 RAG vs 无记忆
+# 端到端 QA 评测方案（Q8）：edge-mem vs 朴素 RAG vs 无记忆
 
 - **状态**：方案待拍板（判据预注册，未开工）
 - **定位**：记忆系统评测金字塔的塔尖（设计文档 §12.2 列的「端到端 QA 准确率」），**不是 agent harness**
@@ -11,7 +11,7 @@
 
 Q1–Q7 把**每个机制单独**证明能工作，但从没证明**这些机制合起来的系统，比一个更简单的替代方案更有用**。这是「我写了个正确的库」与「我做了个有价值的系统」的分水岭，也是面试里用人经理（「这到底 DO 什么」）和 ML 研究员（「五操作/版本化/类型特化这套复杂度值吗」）会同时戳的点。
 
-Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是否比朴素 RAG / 无记忆更好，系统全程离线在 Orin。**
+Q8 用 LongMemEval 做端到端 QA：**有了 edge-mem 的记忆，LLM 答题是否比朴素 RAG / 无记忆更好，系统全程离线在 Orin。**
 
 > 这是记忆系统的**标准价值证明方法**——LongMemEval、Mem0 的 LOCOMO 评测本身就是 QA 形态。dog 上链路已非正式跑通（本地 qwen3-4b + 检索记忆，「记忆增强 prompt、回答正确召回记忆事实、0.97s」），本方案只是把它形式化成带 baseline、带官方打分的 benchmark。
 
@@ -19,11 +19,11 @@ Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是�
 
 ## 1. 三臂定义（干净消融：只变「记忆组织 + 检索方式」）
 
-三臂**共用**：同一答题 LLM（本地 qwen3-4b / llama-server）、同一答题 prompt 模板（只换填入的记忆/上下文）、同一解码参数（`/no_think`、固定 temperature）、**同一 embedder（memlink 的 bge-small）**。唯一变量是「对话被组织成什么可检索单元 + 怎么检索」。
+三臂**共用**：同一答题 LLM（本地 qwen3-4b / llama-server）、同一答题 prompt 模板（只换填入的记忆/上下文）、同一解码参数（`/no_think`、固定 temperature）、**同一 embedder（edge-mem 的 bge-small）**。唯一变量是「对话被组织成什么可检索单元 + 怎么检索」。
 
 | 臂 | 记忆组织 | 检索 | 喂给答题 LLM 的上下文 |
 |---|---|---|---|
-| **A. memlink-full** | extract 候选事实 → 五操作消解/版本化 → `memory` 表（Q1/Q2/Q4） | 类型特化 recall（Q3） | top-k 条记忆 |
+| **A. edge-mem-full** | extract 候选事实 → 五操作消解/版本化 → `memory` 表（Q1/Q2/Q4） | 类型特化 recall（Q3） | top-k 条记忆 |
 | **B. naive-rag** | 不提取/不消解/不版本化：haystack 逐 **turn** 作为检索单元 | embed 每个 turn + top-k 余弦（即 **Q5 的 turn 级检索**） | top-k 个原始 turn |
 | **C. no-memory** | — | — | 只有问题（下界） |
 
@@ -44,7 +44,7 @@ Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是�
 
 - 官方流程（已核实 `xiaowu0162/LongMemEval` README）：系统输出存成 JSONL，每行 `question_id` + `hypothesis`（生成的答案）；跑官方 `src/evaluation/evaluate_qa.py gpt-4o <hypothesis.jsonl> <data.json>`，每题得 `autoeval_label`，用 `print_qa_metrics.py` 汇总成 accuracy。
 - **这是能跟 Mem0 / 论文 baseline 等公开数字同口径对比的唯一方式**——token F1/EM 不是官方口径，无法对比，故降为次要。
-- **离线纯度不受影响**：被测系统 memlink（提取/消解/存储/检索 + 本地 qwen3-4b 生成答案）**全程离线在 Orin**；GPT-4o 只用于**事后打分**（离线分析步，在 Mac 上跑），不进系统链路。这与 Mem0 / LongMemEval 论文的评测方式一致，不损害「端侧离线」主张。
+- **离线纯度不受影响**：被测系统 edge-mem（提取/消解/存储/检索 + 本地 qwen3-4b 生成答案）**全程离线在 Orin**；GPT-4o 只用于**事后打分**（离线分析步，在 Mac 上跑），不进系统链路。这与 Mem0 / LongMemEval 论文的评测方式一致，不损害「端侧离线」主张。
 - **judge 与生成解耦**：judge 是外部的 GPT-4o，≠ 生成本地答案的 qwen3-4b，无自证循环（延续「评测与生成解耦」原则）。
 
 **次判据（确定性、可离线复现、交叉核对 judge）：token-level F1 + exact match（EM）。** 不作对比口径，仅作 sanity 与 judge 异常时的兜底。
@@ -80,7 +80,7 @@ Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是�
 
 - A 总体 > B，且 knowledge-update 上 A > B → **强阳性**（系统复杂度端到端兑现）。
 - A 总体 ≈ B，但 knowledge-update 上 A > B（且案例分析证实 SUPERSEDE 取到最新值）→ **机制确认的阳性**（版本化在该赢的地方赢了；总体持平是诚实且可解释的结果）。
-- A 总体 < B，且 knowledge-update 上 A ≤ B → **阴性结果**，如实报告、重新定位（如「memlink 的价值在治理/可回溯，不在 QA 总分」）。
+- A 总体 < B，且 knowledge-update 上 A ≤ B → **阴性结果**，如实报告、重新定位（如「edge-mem 的价值在治理/可回溯，不在 QA 总分」）。
 
 **统计诚实**：每题型 n=5 太小，**不声称统计显著性**；knowledge-update 按「方向 + 逐题案例分析」报告。总体（n=30）accuracy（官方 GPT-4o judge）作为实测数字报告，并明确子集规模与抽样方式（延续 §15 诚实边界第 3 条）。
 
@@ -96,11 +96,11 @@ Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是�
 
 ## 6. 基础设施盘点（现成 / 需搭）
 
-- **现成**：LongMemEval s/oracle 数据（dog `bench/data`，Q5 已接入）、本地 qwen3-4b（llama-server）、memlink 记忆系统本体（Q1–Q7）、bge-small embedder。
+- **现成**：LongMemEval s/oracle 数据（dog `bench/data`，Q5 已接入）、本地 qwen3-4b（llama-server）、edge-mem 记忆系统本体（Q1–Q7）、bge-small embedder。
 - **需搭**：
   - `bench/e2e_qa_eval.py`（仿 Q4 `extract_eval.py`）：载子集 → 三臂准备上下文 → 调本地 4B 生成 `hypothesis` → 输出官方 JSONL（`question_id` + `hypothesis`），每臂一份。
   - **A 臂批量 ingest 路径**：对每题完整 haystack 做 extract + ingest（CLI 逐条太慢，需批量调用或薄脚本封装）。
-  - **B 臂 baseline**：逐 turn embed（**复用 memlink embedder**）+ top-k 余弦（保证与 A 同 embedder）。
+  - **B 臂 baseline**：逐 turn embed（**复用 edge-mem embedder**）+ top-k 余弦（保证与 A 同 embedder）。
   - **官方打分**：克隆 `xiaowu0162/LongMemEval` 的 `src/evaluation`，在 **Mac** 上跑 `evaluate_qa.py gpt-4o`（需 **OpenAI API key**）；顺带算 token F1/EM 作次判据。
 - 这些是实现细节，**闸门判据不依赖具体实现**。
 
@@ -110,8 +110,8 @@ Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是�
 
 - 这是 LongMemEval（英文、s 变体）上的端到端 QA，与中文三域 demo **不可直接互比**（延续 §15 第 2 条）。
 - n=30（每题型 5）是确定性分层子集，**必须报告子集大小与抽样方式**；绝对值不等于 full-set 榜单数字（§3 已说明）。
-- **GPT-4o judge 是云端、仅用于事后打分**：被测系统 memlink 全程离线，打分用云 judge 不损害「端侧离线」主张，但需在 README/文档里写清这条口径。
-- **若 memlink 总体不赢，如实报告**——本实验的价值在于回答「复杂度是否换来端到端收益」，阴性结果同样是必须知道的结论，防止简历过度声称。
+- **GPT-4o judge 是云端、仅用于事后打分**：被测系统 edge-mem 全程离线，打分用云 judge 不损害「端侧离线」主张，但需在 README/文档里写清这条口径。
+- **若 edge-mem 总体不赢，如实报告**——本实验的价值在于回答「复杂度是否换来端到端收益」，阴性结果同样是必须知道的结论，防止简历过度声称。
 
 ---
 
@@ -120,4 +120,4 @@ Q8 用 LongMemEval 做端到端 QA：**有了 memlink 的记忆，LLM 答题是�
 - 数字表：三臂 × 6 题型 × **官方 accuracy（GPT-4o judge）**，辅 token F1/EM；重点 knowledge-update。列头写清模型全名（答题=qwen3-4b、judge=gpt-4o、embed=bge-small-en-v1.5）。
 - knowledge-update 案例分析（SUPERSEDE 是否取到最新值、B 是否答成旧值）。
 - 结果写入 docs（设计文档 §14 闸门表加 Q8 行）+ README 核心结果表加 Q8。
-- 若阳性：成为简历的「so-what」句——「离线 Orin 上，memlink 在 knowledge-update 题上比朴素 RAG 的 QA accuracy 高 X pp（LongMemEval 官方 GPT-4o judge 口径）」。
+- 若阳性：成为简历的「so-what」句——「离线 Orin 上，edge-mem 在 knowledge-update 题上比朴素 RAG 的 QA accuracy 高 X pp（LongMemEval 官方 GPT-4o judge 口径）」。

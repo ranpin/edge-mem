@@ -1,5 +1,5 @@
 {
-  "_comment": "座舱助手 demo 脚本。seed 自 bench/corpus/cockpit.json（owner=张三）。9 轮点亮 memlink 独有机制：①搬家→家庭地址 SUPERSEDE（单值矛盾，旧值失效/新值入库/建版本链）②版本化检索返回当前值 ③新偏好→CREATE ④『上次充电』→episodic 类型特化检索 ⑤『怎么语音开座椅加热』→procedural ⑥【Q9 多模态】摄像头观察后座→VLM caption→二次确认→observed 记忆入库（标签文字复读不一致→降为 inferred）⑦『我后座装了什么』→检索 observed 记忆作答 ⑧换驾驶员李四问张三家地址→治理拦截（private 不可见）⑨李四问车辆电池→shared 可见（治理对照）。查询轮天然 NOOP。",
+  "_comment": "座舱助手 demo 脚本。seed 自 bench/corpus/cockpit.json（owner=张三）。9 轮点亮 edge-mem 独有机制：①搬家→家庭地址 SUPERSEDE（单值矛盾，旧值失效/新值入库/建版本链）②版本化检索返回当前值 ③新偏好→CREATE ④『上次充电』→episodic 类型特化检索 ⑤『怎么语音开座椅加热』→procedural ⑥【Q9 多模态】摄像头观察后座→VLM caption→二次确认→observed 记忆入库（标签文字复读不一致→降为 inferred）⑦『我后座装了什么』→检索 observed 记忆作答 ⑧换驾驶员李四问张三家地址→治理拦截（private 不可见）⑨李四问车辆电池→shared 可见（治理对照）。查询轮天然 NOOP。",
   "seed": {
     "corpus": "../bench/corpus/cockpit.json",
     "owner": "张三"

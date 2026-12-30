@@ -315,14 +315,14 @@ class EdgeMemoryStore {
 **CLI**（demo 能被看见的前提）：
 
 ```
-memlink extract  --user "..." --assistant "..."     # 提取生成
-memlink ingest   "..." --type semantic
-memlink recall   "..." --top 4 [--type episodic] [--history]
-memlink update   <id> "..."
-memlink remove   <id>
-memlink list     [--type semantic] [--invalid]
-memlink history  <id>
-memlink stats
+edge-mem extract  --user "..." --assistant "..."     # 提取生成
+edge-mem ingest   "..." --type semantic
+edge-mem recall   "..." --top 4 [--type episodic] [--history]
+edge-mem update   <id> "..."
+edge-mem remove   <id>
+edge-mem list     [--type semantic] [--invalid]
+edge-mem history  <id>
+edge-mem stats
 ```
 
 ---

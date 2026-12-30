@@ -1,4 +1,4 @@
-memlink — Third-Party Attribution for src/legacy/
+edge-mem — Third-Party Attribution for src/legacy/
 ==================================================
 
 The code under this src/legacy/ directory is derived from the MIRIX project:
@@ -10,9 +10,9 @@ The code under this src/legacy/ directory is derived from the MIRIX project:
 This legacy code is the original MIRIX desktop memory system (screen/audio
 capture, GUI, API, agents). It has been isolated and excluded from the build
 since 2026-10-22 and is retained on disk for reference only. It is NOT part
-of the active memlink system and is NOT compiled into any memlink binary.
+of the active edge-mem system and is NOT compiled into any edge-mem binary.
 
-The active memlink system — src/app/, src/memory/, src/infra/ — is original
+The active edge-mem system — src/app/, src/memory/, src/infra/ — is original
 work newly written in this repository, licensed under the MIT License (see
 the top-level LICENSE file at the repository root).
 

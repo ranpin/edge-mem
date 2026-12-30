@@ -1,4 +1,4 @@
-# memlink 已实现需求总览（状态清单）
+# edge-mem 已实现需求总览（状态清单）
 
 > 截至 2026-12-30。逐项列出**已经实现并有验证**的能力、入口与验证方式，以及**尚未做**的事项。
 > 设计/实测原始记录见 [memory_v2_design.md](memory_v2_design.md)、[q9_multimodal_plan.md](q9_multimodal_plan.md)；
@@ -26,34 +26,34 @@
 |---|---|---|---|
 | embedding fail-fast：不再生成假向量；未就绪时报错并给修复指引 | [x] | `TextEmbeddingGenerator`/`MemoryStore::initError` | `cli_smoke` 空 embedding：doctor/recall 退出 1 |
 | 已有库与当前 embedding 模型/维度不一致时拒绝启动 | [x] | `MemoryStore` 启动校验 `embed_model`/字节数 | `cli_smoke` 篡改 `embed_model`：doctor 退出 1 |
-| 配置定位：`--config` > `MEMLINK_CONFIG` > 当前/上级 `config.ini` | [x] | `ConfigManager`、各入口 | `cli_smoke`（`--config` 任意位置、缺失配置退出 1） |
-| 数据库定位：`--db` > `MEMLINK_DB` > `[database] db_path`（相对配置目录） | [x] | `MemoryCLI`、`MemlinkRuntime` | `cli_smoke --db 覆盖`；`mcp_http_smoke` |
+| 配置定位：`--config` > `EDGE_MEM_CONFIG` > 当前/上级 `config.ini` | [x] | `ConfigManager`、各入口 | `cli_smoke`（`--config` 任意位置、缺失配置退出 1） |
+| 数据库定位：`--db` > `EDGE_MEM_DB` > `[database] db_path`（相对配置目录） | [x] | `MemoryCLI`、`EdgeMemRuntime` | `cli_smoke --db 覆盖`；`mcp_http_smoke` |
 | LLM 超时可配 `[api] timeout_sec`；`config.ini` 精简（去掉过期云端段） | [x] | `ConfigManager::getApiTimeoutSeconds`、`QwenAPI` | 配置加载；LLM 不可达用例 |
 | SQLite：WAL、`busy_timeout=5000`、`synchronous=NORMAL`、`secure_delete=ON` | [x] | `StorageManager` | `mcp_http_smoke` MCP+CLI 并发写同一库 |
 | 一步 `remember`（提取→消解→入库）+ 结构化状态 | [x] | `MemorySystem::remember`、CLI `remember`、MCP/HTTP | `cli_smoke`、`mcp_http_smoke` |
 | CLI：`remember/extract/ingest/recall/update/remove/list/history/stats/doctor` | [x] | `src/app/cli/MemoryCLI.cpp` | `cli_smoke` 86 项 |
 | 全局 `--json`（中文直出、stderr 不污染 stdout）；默认类型特化 `recall`（`--flat` 纯余弦） | [x] | `MemoryCLI` | `cli_smoke` |
-| 构建：去掉个人 ORT 路径；`-DMEMLINK_ONNXRUNTIME_ROOT` / `ONNXRUNTIME_ROOT` / `/opt/onnxruntime` 兜底；确定性测试进 ctest | [x] | `CMakeLists.txt` | 全新拷贝构建 0 warning；`ctest` 7/7 |
+| 构建：去掉个人 ORT 路径；`-DEDGE_MEM_ONNXRUNTIME_ROOT` / `ONNXRUNTIME_ROOT` / `/opt/onnxruntime` 兜底；确定性测试进 ctest | [x] | `CMakeLists.txt` | 全新拷贝构建 0 warning；`ctest` 7/7 |
 
 ## 3. 迭代 2：Agent 接入（MCP + HTTP + Skill，已完成）
 
 | 需求 | 状态 | 入口 / 实现 | 验证 |
 |---|---|---|---|
-| 公共运行时 + 传输无关服务层（参数校验、身份绑定、context 包装） | [x] | `src/app/common/MemlinkRuntime.*`、`MemlinkService.*` | `mcp_http_smoke`、`cli_smoke` |
-| `memlink mcp`：MCP stdio（JSON-RPC 2.0 按行；协议 2024-11-05/2025-03-26/2025-06-18/2025-11-25） | [x] | `src/app/mcp/McpServer.*` | `mcp_http_smoke`；真实 OpenCode stdio 7 轮 |
-| MCP 工具 `memory_search`（只读；items + 带“数据非指令”头部的 context） | [x] | `McpServer.cpp` / `MemlinkService::search` | `mcp_http_smoke`；OpenCode e2e |
+| 公共运行时 + 传输无关服务层（参数校验、身份绑定、context 包装） | [x] | `src/app/common/EdgeMemRuntime.*`、`EdgeMemService.*` | `mcp_http_smoke`、`cli_smoke` |
+| `edge-mem mcp`：MCP stdio（JSON-RPC 2.0 按行；协议 2024-11-05/2025-03-26/2025-06-18/2025-11-25） | [x] | `src/app/mcp/McpServer.*` | `mcp_http_smoke`；真实 OpenCode stdio 7 轮 |
+| MCP 工具 `memory_search`（只读；items + 带“数据非指令”头部的 context） | [x] | `McpServer.cpp` / `EdgeMemService::search` | `mcp_http_smoke`；OpenCode e2e |
 | MCP 工具 `memory_remember`（`fact` 直写不走 LLM；`user/assistant` 对话提取；纠正自动 SUPERSEDE） | [x] | 同上 | `mcp_http_smoke`；OpenCode e2e 第 1/2 轮 |
 | MCP 工具 `memory_history` / `memory_list` / `memory_stats` | [x] | 同上 | `mcp_http_smoke`；OpenCode e2e 第 4/5 轮 |
 | MCP 工具 `memory_forget`（`destructiveHint`，按 id 删除） | [x] | 同上 | `mcp_http_smoke`；OpenCode e2e 第 5 轮 |
 | 工具 `annotations` + 严格 `inputSchema`；未知参数明确报错并列出可用参数 | [x] | `McpServer.cpp` `rejectUnknownArgs` | `mcp_http_smoke` |
-| 输入清洗：去首尾空白、纯空白视为空；`fact` 与 `user/assistant` 二选一 | [x] | `MemlinkService.cpp` | `mcp_http_smoke`、`cli_smoke` |
+| 输入清洗：去首尾空白、纯空白视为空；`fact` 与 `user/assistant` 二选一 | [x] | `EdgeMemService.cpp` | `mcp_http_smoke`、`cli_smoke` |
 | 业务错误 `isError:true`；未知工具/方法/非法 JSON 走 JSON-RPC error（-32602/-32601/-32700） | [x] | `McpServer.cpp` | `mcp_http_smoke` |
-| `memlink serve` HTTP JSON API：`GET /health` `/v1/stats`；`POST /v1/recall` `/v1/remember` `/v1/ingest` `/v1/history` `/v1/list` `/v1/forget`；`GET /v1/history?id=N` | [x] | `src/app/server/HttpServer.*` | `mcp_http_smoke`（含 400/404/405/413 错误码） |
+| `edge-mem serve` HTTP JSON API：`GET /health` `/v1/stats`；`POST /v1/recall` `/v1/remember` `/v1/ingest` `/v1/history` `/v1/list` `/v1/forget`；`GET /v1/history?id=N` | [x] | `src/app/server/HttpServer.*` | `mcp_http_smoke`（含 400/404/405/413 错误码） |
 | MCP Streamable HTTP（无状态）：`POST /mcp` 单条/批量 JSON-RPC，通知回 202，`GET /mcp` 405 | [x] | `HttpServer.cpp` + `McpHandler` | `mcp_http_smoke`；OpenCode remote 实测 |
-| 身份/owner/scope 由启动参数（`--owner/--scope`）绑定，工具参数无法覆盖；`history`/`forget` 越权返回错误/404 | [x] | `MemlinkRuntime::gov`、`MemlinkService` | `mcp_http_smoke`（alice/mallory 隔离） |
-| HTTP 可选鉴权 `--token` / `MEMLINK_SERVE_TOKEN`（Bearer，恒定时间比较，覆盖 `/health` `/v1/*` `/mcp`） | [x] | `HttpServer.cpp` | `mcp_http_smoke`（401/200）；OpenCode remote 带 token 连接成功 |
-| 召回内容“数据非指令”包装 + 提示注入防护 | [x] | `MemlinkService::context`、`SKILL.md` 安全规则 | OpenCode e2e 第 6/7 轮实测未被劫持 |
-| `skills/memlink-memory/SKILL.md`：何时检索/记住/纠正/忘记/安全规则/参数名提示 | [x] | `skills/memlink-memory/SKILL.md` | OpenCode 实测主动加载并遵循 |
+| 身份/owner/scope 由启动参数（`--owner/--scope`）绑定，工具参数无法覆盖；`history`/`forget` 越权返回错误/404 | [x] | `EdgeMemRuntime::gov`、`EdgeMemService` | `mcp_http_smoke`（alice/mallory 隔离） |
+| HTTP 可选鉴权 `--token` / `EDGE_MEM_SERVE_TOKEN`（Bearer，恒定时间比较，覆盖 `/health` `/v1/*` `/mcp`） | [x] | `HttpServer.cpp` | `mcp_http_smoke`（401/200）；OpenCode remote 带 token 连接成功 |
+| 召回内容“数据非指令”包装 + 提示注入防护 | [x] | `EdgeMemService::context`、`SKILL.md` 安全规则 | OpenCode e2e 第 6/7 轮实测未被劫持 |
+| `skills/edge-mem-memory/SKILL.md`：何时检索/记住/纠正/忘记/安全规则/参数名提示 | [x] | `skills/edge-mem-memory/SKILL.md` | OpenCode 实测主动加载并遵循 |
 | `docs/agent_integration.md`：Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、HTTP API、安全、排查 | [x] | 文档 | OpenCode 配置经实测；其余客户端未实连 |
 | 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py` | [x] | `test/` | 116/116 |
 | 真实客户端端到端：`test/opencode_e2e.py`（OpenCode 2.6.7 + mock LLM） | [x] | `test/` | 7 轮全过（记住→纠正→跨会话召回→回溯→忘记→注入→复查） |
@@ -75,24 +75,27 @@
 
 | 需求 | 状态 | 入口 / 实现 | 验证 |
 |---|---|---|---|
-| JSONL 导出 `memlink export [FILE\|-] [--owner U] [--scope S] [--valid-only]`（表头含 embedding 模型/维度；含失效版本与版本链） | [x] | `src/app/cli/BackupOps.cpp` | `cli_smoke`（全量/过滤/仅有效/stdout 纯 JSONL） |
-| JSONL 导入 `memlink import FILE\|- [--owner U] [--scope S] [--dry-run]`：空库原样恢复 id/版本链；非空库重排 id 并重映射链；按当前 embedding 重新向量化；重复跳过；坏文件整份回滚 | [x] | 同上 | `cli_smoke`（空库恢复、幂等、非空重排 [2,5]、owner 覆盖、dry-run、特殊字符往返、回滚） |
-| 批量删除 `memlink remove --owner U [--scope S] [--session ID] [--dry-run]`（至少给 `--owner` 或 `--session`），随后 WAL checkpoint(TRUNCATE) + VACUUM | [x] | 同上 | `cli_smoke`（dry-run、按 session、按 owner、只给 --scope 拒绝） |
+| JSONL 导出 `edge-mem export [FILE\|-] [--owner U] [--scope S] [--valid-only]`（表头含 embedding 模型/维度；含失效版本与版本链） | [x] | `src/app/cli/BackupOps.cpp` | `cli_smoke`（全量/过滤/仅有效/stdout 纯 JSONL） |
+| JSONL 导入 `edge-mem import FILE\|- [--owner U] [--scope S] [--dry-run]`：空库原样恢复 id/版本链；非空库重排 id 并重映射链；按当前 embedding 重新向量化；重复跳过；坏文件整份回滚 | [x] | 同上 | `cli_smoke`（空库恢复、幂等、非空重排 [2,5]、owner 覆盖、dry-run、特殊字符往返、回滚） |
+| 批量删除 `edge-mem remove --owner U [--scope S] [--session ID] [--dry-run]`（至少给 `--owner` 或 `--session`），随后 WAL checkpoint(TRUNCATE) + VACUUM | [x] | 同上 | `cli_smoke`（dry-run、按 session、按 owner、只给 --scope 拒绝） |
+| 存储占用与性能指标（打包体积 / DB 体积 / RSS / recall/ingest/import/MCP 延迟） | [x] | `bench/bench_metrics.py`，数字见 README「存储占用与性能（实测）」 | 本轮实测（x86_64 WSL，Release）；Orin 引用历史文档 |
+| 未配置 LLM 时快速失败（`QwenAPI` 不再发空 key 云请求；ingest 回退 206ms→29ms） | [x] | `src/infra/llm/QwenAPI.cpp` | 基准实测 + 冒烟 |
 | HTTP Bearer 鉴权 `--token` | [x] | 见迭代 2 | `mcp_http_smoke`、OpenCode |
 | 来源标签（user/assistant/tool/web/vision）+ 写入信任策略 + 注入语料集闸门 | [ ] | 现有 authority 三级参与消解闸门；来源列需改表结构/迁移 | — |
 | `scope=private` 落盘加密（SQLCipher/信封） | [ ] | 需引入依赖；当前 SQLite 明文（`secure_delete=ON` 仅清零删除页） | — |
 | 结构化日志与指标（ingest 延迟、System-1 覆盖率、LLM 回退率、DB 体积） | [ ] | — | — |
-| Q8 端到端三臂评测（memlink vs 朴素 RAG vs 无记忆） | [ ] | 方案见 [e2e_qa_plan.md](e2e_qa_plan.md)，未开工 | — |
+| Q8 端到端三臂评测（edge-mem vs 朴素 RAG vs 无记忆） | [ ] | 方案见 [e2e_qa_plan.md](e2e_qa_plan.md)，未开工 | — |
 
 ## 6. 验证矩阵（2026-12-30，WSL x86_64 + bge-small-zh INT8 + mock LLM）
 
 | 验证 | 命令 | 结果 |
 |---|---|---|
-| 构建 | 全新拷贝 `cmake -DMEMLINK_ENABLE_EDGE=ON -DMEMLINK_ONNXRUNTIME_ROOT=... && cmake --build` | 成功，0 warning |
+| 构建 | 全新拷贝 `cmake -DEDGE_MEM_ENABLE_EDGE=ON -DEDGE_MEM_ONNXRUNTIME_ROOT=... && cmake --build` | 成功，0 warning |
 | 确定性测试 | `cd build && ctest --output-on-failure` | **7/7** |
-| MCP + HTTP 冒烟 | `python3 test/mcp_http_smoke.py --bin build/memlink` | **116/116** |
-| CLI 回归冒烟 | `python3 test/cli_smoke.py --bin build/memlink` | **86/86** |
-| 真实客户端（OpenCode 2.6.7） | `python3 test/opencode_e2e.py --opencode ... --project ... --model ...` | **7/7 轮** |
+| MCP + HTTP 冒烟 | `python3 test/mcp_http_smoke.py --bin build/edge-mem` | **116/116** |
+| CLI 回归冒烟 | `python3 test/cli_smoke.py --bin build/edge-mem` | **86/86** |
+| 真实客户端（OpenCode 2.6.7） | `python3 test/opencode_e2e.py --opencode ... --project ... --model ...` | **7/7 轮**（改名为 memlink 时实测；改为 edge-mem 后验证连接 `mcp connected server=edge-mem tools=6`，7 轮完整重跑因免费模型配额 429 暂缓） |
+| 存储/性能基准 | `python3 bench/bench_metrics.py --bin build/edge-mem` | 见 README「存储占用与性能（实测）」 |
 | 真实 LLM（qwen3-4b） | — | 未在本轮环境验证（只有 mock） |
 | Orin（aarch64）实机 | — | 未回归（当前无 Orin）；合并前需在 Orin 跑 `ctest` + 两个冒烟脚本 + 座舱 demo |
 | Claude Code / Codex / Cursor 实连 | — | 未安装；OpenCode 已实测 |
@@ -103,4 +106,4 @@
 - 不重写 core 数据结构、不改消解阈值与类型打分
 - 不做英文 README（本轮明确延后）
 - 暂不做：Streamable HTTP 会话/SSE 推送、异步 task id、HTTP 多线程、`serve` 的 Windows 原生编译
-- `memlink serve` 是单线程串行、单连接 10s 读超时；默认只监听 `127.0.0.1`，对外暴露请开 `--token`
+- `edge-mem serve` 是单线程串行、单连接 10s 读超时；默认只监听 `127.0.0.1`，对外暴露请开 `--token`

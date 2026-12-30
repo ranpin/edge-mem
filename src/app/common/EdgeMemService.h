@@ -1,15 +1,15 @@
-#ifndef MEMLINK_APP_COMMON_SERVICE_H
-#define MEMLINK_APP_COMMON_SERVICE_H
+#ifndef EDGE_MEM_APP_COMMON_SERVICE_H
+#define EDGE_MEM_APP_COMMON_SERVICE_H
 
 #include <string>
 #include <vector>
 
 #include <json/json.h>
 
-#include "app/common/MemlinkRuntime.h"
+#include "app/common/EdgeMemRuntime.h"
 
 // 传输无关的服务层：MCP（stdio）与 HTTP 共用同一套校验、owner/scope 绑定与返回结构。
-// 所有读写都绑定 MemlinkRuntime 的 owner/scope（不读调用方传入的 owner），避免 agent
+// 所有读写都绑定 EdgeMemRuntime 的 owner/scope（不读调用方传入的 owner），避免 agent
 // 通过工具参数越权访问其他用户的记忆。
 
 struct ServiceError {
@@ -26,7 +26,7 @@ struct ServiceError {
     }
 };
 
-class MemlinkService {
+class EdgeMemService {
 public:
     struct SearchParams {
         std::string query;
@@ -44,7 +44,7 @@ public:
         std::string session;
     };
 
-    explicit MemlinkService(MemlinkRuntime& rt) : rt_(rt) {}
+    explicit EdgeMemService(EdgeMemRuntime& rt) : rt_(rt) {}
 
     // 检索：items + 可直接注入 prompt 的 context 文本
     Json::Value search(const SearchParams& p, ServiceError& err);
@@ -62,7 +62,7 @@ public:
     static bool validAuthority(const std::string& s);
 
 private:
-    MemlinkRuntime& rt_;
+    EdgeMemRuntime& rt_;
 };
 
-#endif // MEMLINK_APP_COMMON_SERVICE_H
+#endif // EDGE_MEM_APP_COMMON_SERVICE_H

@@ -2,7 +2,7 @@
 #include <algorithm>
 
 #include "infra/storage/StorageManager.h"
-#ifdef MEMLINK_HAS_EDGE
+#ifdef EDGE_MEM_HAS_EDGE
 #include "infra/embedding/OnnxEmbedder.h"
 #include "infra/embedding/WordPieceTokenizer.h"
 #endif
@@ -20,7 +20,7 @@
 class TextEmbeddingGenerator {
 private:
     StorageManager* storage_;
-#ifdef MEMLINK_HAS_EDGE
+#ifdef EDGE_MEM_HAS_EDGE
     // 端侧本地 embedding：自写 WordPiece 分词 + ONNX Runtime 原生推理。
     std::unique_ptr<WordPieceTokenizer> edgeTokenizer_;
     std::unique_ptr<OnnxEmbedder> edgeEmbedder_;
