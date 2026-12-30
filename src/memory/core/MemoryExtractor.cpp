@@ -28,14 +28,25 @@ static MemoryType typeFromString(const std::string& s) {
 
 std::vector<CandidateFact> MemoryExtractor::extract(const std::string& userTurn,
                                                     const std::string& assistantTurn) {
-    std::vector<CandidateFact> all;
-    if (!llm_) return all;
+    return extractDetailed(userTurn, assistantTurn).facts;
+}
+
+ExtractionResult MemoryExtractor::extractDetailed(const std::string& userTurn,
+                                                  const std::string& assistantTurn) {
+    ExtractionResult res;
+    if (!llm_) {
+        res.error = "LLM 未配置（config.ini [api] local_url 为空且未设置 DASHSCOPE_API_KEY）";
+        return res;
+    }
 
     // 拼对话（与 Q4 extract_eval.py 的 session_to_text 同格式）
     std::string conv;
     if (!userTurn.empty())      conv += "user: " + userTurn + "\n";
     if (!assistantTurn.empty()) conv += "assistant: " + assistantTurn + "\n";
-    if (conv.empty()) return all;
+    if (conv.empty()) {
+        res.ok = true;   // 空输入 = 没有可提取的，不算失败
+        return res;
+    }
 
     // 分块（kMaxChunkChars）。单轮对话通常 < 8000 字符，但长 assistant 回复可能超。
     std::vector<std::string> chunks;
@@ -58,16 +69,33 @@ std::vector<CandidateFact> MemoryExtractor::extract(const std::string& userTurn,
         if (!cur.empty()) chunks.push_back(cur);
     }
 
+    int okChunks = 0;
+    std::string lastError;
     for (const auto& chunk : chunks) {
-        auto facts = extractChunk(chunk);
-        all.insert(all.end(), facts.begin(), facts.end());
+        ExtractionResult cr = extractChunk(chunk);
+        if (cr.ok) {
+            ++okChunks;
+            res.facts.insert(res.facts.end(), cr.facts.begin(), cr.facts.end());
+        } else {
+            lastError = cr.error;
+        }
     }
-    return all;
+    if (okChunks == 0) {
+        res.ok = false;
+        res.error = lastError.empty() ? "提取失败" : lastError;
+        res.facts.clear();
+        return res;
+    }
+    res.ok = true;
+    return res;
 }
 
-std::vector<CandidateFact> MemoryExtractor::extractChunk(const std::string& conversation) {
-    std::vector<CandidateFact> facts;
-    if (!llm_) return facts;
+ExtractionResult MemoryExtractor::extractChunk(const std::string& conversation) {
+    ExtractionResult res;
+    if (!llm_) {
+        res.error = "LLM 未配置";
+        return res;
+    }
 
     // 替换 {conversation} 占位符
     std::string prompt = kExtractPromptTemplate;
@@ -85,18 +113,30 @@ std::vector<CandidateFact> MemoryExtractor::extractChunk(const std::string& conv
     QwenChatCompletionResponse resp;
     try {
         resp = llm_->chat_completion(req);
+    } catch (const std::exception& e) {
+        res.error = std::string("LLM 调用异常: ") + e.what();
+        return res;
     } catch (...) {
-        std::cerr << "[MemoryExtractor] LLM 调用失败\n";
-        return facts;
+        res.error = "LLM 调用异常";
+        return res;
     }
-    if (resp.content.rfind("Error:", 0) == 0) {
-        std::cerr << "[MemoryExtractor] LLM 返回错误: " << resp.content << "\n";
-        return facts;
+    if (resp.content.rfind("Error:", 0) == 0 || resp.content.empty()) {
+        res.error = resp.content.empty() ? "LLM 返回空响应" : resp.content;
+        return res;
     }
-    return parseFacts(resp.content);
+    bool parsed = false;
+    res.facts = parseFacts(resp.content, &parsed);
+    if (!parsed) {
+        res.error = "LLM 输出不是合法 JSON 数组: " + resp.content.substr(0, 120);
+        res.facts.clear();
+        return res;
+    }
+    res.ok = true;
+    return res;
 }
 
-std::vector<CandidateFact> MemoryExtractor::parseFacts(const std::string& out) {
+std::vector<CandidateFact> MemoryExtractor::parseFacts(const std::string& out, bool* parsed) {
+    if (parsed) *parsed = false;
     std::vector<CandidateFact> facts;
     // 找第一个平衡的 [...]（容错：LLM 可能在 JSON 前后加文字）
     const size_t start = out.find('[');
@@ -117,6 +157,7 @@ std::vector<CandidateFact> MemoryExtractor::parseFacts(const std::string& out) {
     std::string errs;
     std::istringstream is(out.substr(start, end - start + 1));
     if (!Json::parseFromStream(rb, is, &arr, &errs) || !arr.isArray()) return facts;
+    if (parsed) *parsed = true;
 
     for (const auto& e : arr) {
         if (!e.isObject() || !e.isMember("text")) continue;

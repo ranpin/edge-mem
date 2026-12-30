@@ -2,7 +2,7 @@
 #include <string>
 #include <memory>
 #include "legacy/infra-alt/VectorSearchManager.h"
-#ifdef MEMOLINK_HAS_CLIP
+#ifdef MEMLINK_HAS_CLIP
 #include "legacy/infra-alt/CLIPProcessor.h"
 #endif
 #include "infra/embedding/TextEmbeddingGenerator.h"
@@ -21,7 +21,7 @@ VectorSearchManager::VectorSearchManager(StorageManager& storage)
       textEmbeddingGenerator_(&storage) {
     std::cout << "[VectorSearchManager] 初始化..." << std::endl;
 
-#ifdef MEMOLINK_HAS_CLIP
+#ifdef MEMLINK_HAS_CLIP
     // 初始化CLIP处理器（仅桌面多模态构建；端侧文本记忆不需要）
     std::cout << "[VectorSearchManager] 初始化CLIP处理器..." << std::endl;
     clipProcessor_ = std::make_unique<CLIPProcessor>();
@@ -45,7 +45,7 @@ std::vector<float> VectorSearchManager::generateTextEmbedding(const std::string&
         std::cout << "[VectorSearchManager] TextEmbeddingGenerator返回空embedding，尝试其他方法..." << std::endl;
     }
 
-#ifdef MEMOLINK_HAS_CLIP
+#ifdef MEMLINK_HAS_CLIP
     // 备选用CLIP处理器生成文本embedding（仅桌面多模态构建）
     if (clipProcessor_) {
         std::cout << "[VectorSearchManager] 尝试使用CLIP处理器生成查询文本embedding..." << std::endl;

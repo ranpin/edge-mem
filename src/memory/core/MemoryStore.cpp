@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <optional>
 #include <sqlite3.h>
@@ -139,16 +140,55 @@ Memory rowToMemory(sqlite3_stmt* stmt) {
 // ---------------------------------------------------------------------------
 MemoryStore::MemoryStore(StorageManager& storage)
     : storage_(storage) {
-    embedder_ = std::make_unique<TextEmbeddingGenerator>(&storage);
-    dim_ = embedder_->getEmbeddingDimension();
-
     // embed_model tag 取模型文件名，换模型时能据此检出旧 embedding 失配
-    const std::string path = ConfigManager::getInstance().getEdgeEmbeddingModelPath();
+    ConfigManager& cfg = ConfigManager::getInstance();
+    const std::string path = cfg.getEdgeEmbeddingModelPath();
     if (!path.empty()) {
-        const size_t pos = path.find_last_of('/');
+        const size_t pos = path.find_last_of("/\\");
         embedModelTag_ = (pos == std::string::npos) ? path : path.substr(pos + 1);
+    } else if (cfg.getEdgeEmbeddingModelPath().empty() && std::getenv("DASHSCOPE_API_KEY")) {
+        embedModelTag_ = "cloud:text-embedding-v4";
     } else {
         embedModelTag_ = "unset";
+    }
+
+    embedder_ = std::make_unique<TextEmbeddingGenerator>(&storage);
+    if (!embedder_->ready()) {
+        initError_ = embedder_->error();
+        dim_ = 0;
+        return;
+    }
+    dim_ = embedder_->getEmbeddingDimension();
+    if (dim_ <= 0) {
+        initError_ = "embedding 维度无效";
+        dim_ = 0;
+        return;
+    }
+
+    // 已有库里的 embedding 必须与当前模型一致（tag 相同且字节数 == dim*4）。
+    // 否则检索会静默返回无关结果——宁可拒绝启动并说明怎么修。
+    sqlite3* db = storage_.getDatabase();
+    if (db) {
+        const std::string sql =
+            "SELECT embed_model, LENGTH(embedding) FROM memory "
+            "WHERE embedding IS NOT NULL AND LENGTH(embedding) > 0 "
+            "AND (embed_model IS NULL OR embed_model != ? OR LENGTH(embedding) != ?) LIMIT 1";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, embedModelTag_.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int(stmt, 2, dim_ * static_cast<int>(sizeof(float)));
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                const std::string oldTag = colText(stmt, 0);
+                const int oldBytes = sqlite3_column_int(stmt, 1);
+                initError_ = "已有 embedding 与当前模型不一致（库中 " +
+                    (oldTag.empty() ? std::string("<空>") : oldTag) + "/" +
+                    std::to_string(oldBytes / static_cast<int>(sizeof(float))) + "维，当前 " +
+                    embedModelTag_ + "/" + std::to_string(dim_) +
+                    "维）。请换回原模型，或用新模型重建记忆库后重新导入。";
+                dim_ = 0;
+            }
+            sqlite3_finalize(stmt);
+        }
     }
 }
 

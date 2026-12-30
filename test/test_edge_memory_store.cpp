@@ -8,7 +8,7 @@
 
 // Q1 验证：MemoryStore 的基础 CRUD + 非破坏性版本化。
 // 用法: test_edge_memory_store [db路径]
-// 前置：config.ini 的 [edge] 段须配好模型与分词器路径（否则 embedding 会走云端/模拟回退）
+// 前置：config.ini 的 [edge] 段须配好模型与分词器路径（否则 store 不就绪、测试失败）
 
 static int g_pass = 0, g_fail = 0;
 

@@ -26,6 +26,14 @@ struct CandidateFact {
     std::string scope = "private"; // private | shared
 };
 
+// 提取结果：区分「模型说没有可记事实（ok=true, facts 为空）」与
+// 「LLM 未配置/调用失败/输出不可解析（ok=false, error 非空）」。
+struct ExtractionResult {
+    bool ok = false;
+    std::string error;
+    std::vector<CandidateFact> facts;
+};
+
 class MemoryExtractor {
 public:
     explicit MemoryExtractor(QwenAPI* llm) : llm_(llm) {}
@@ -35,15 +43,19 @@ public:
     std::vector<CandidateFact> extract(const std::string& userTurn,
                                        const std::string& assistantTurn);
 
+    // 带状态版本：调用方（remember / 未来的 MCP 服务）能区分“无事实”和“失败”
+    ExtractionResult extractDetailed(const std::string& userTurn,
+                                     const std::string& assistantTurn);
+
     static constexpr int kMaxChunkChars = 8000;
 
 private:
     QwenAPI* llm_;
 
-    // 对单个 chunk 调 LLM 提取，解析 JSON 数组。失败返回空。
-    std::vector<CandidateFact> extractChunk(const std::string& conversation);
+    // 对单个 chunk 调 LLM 提取，解析 JSON 数组。
+    ExtractionResult extractChunk(const std::string& conversation);
     // 解析 LLM 输出里的 JSON 数组（容错：找第一个平衡的 [...]）。
-    static std::vector<CandidateFact> parseFacts(const std::string& out);
+    static std::vector<CandidateFact> parseFacts(const std::string& out, bool* parsed = nullptr);
 };
 
 #endif // MEMORY_EXTRACTOR_H

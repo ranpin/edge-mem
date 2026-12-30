@@ -10,8 +10,8 @@
 // 前置：config.ini 的 [edge] 段要填好 embedding_model_path 与 tokenizer_path
 // （仓库里默认留空 = 不启用，保持可移植；在设备上按实际路径填）。
 //
-// 判据：每条文本返回 512 维、L2 归一化（norm≈1）的向量。
-// 若 edge 未启用，会回退到云端/模拟实现，维度就不是 512、norm 也不为 1，测试即失败。
+// 判据：每条文本返回模型实际维度、L2 归一化（norm≈1）的向量。
+// 若 edge 未启用/加载失败，生成器不再回退假向量而是返回空，测试即失败。
 int main() {
     ConfigManager::getInstance();  // 触发 loadConfig（按 ../config.ini 等顺序查找）
 

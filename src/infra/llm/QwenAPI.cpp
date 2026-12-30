@@ -141,6 +141,42 @@ void QwenAPI::set_local_url_override(const std::string& url) {
     local_url_override_ = url;
 }
 
+bool QwenAPI::probe_local(int timeoutSec, std::string* detail) const {
+    const std::string base = !local_url_override_.empty()
+        ? local_url_override_
+        : ConfigManager::getInstance().getLocalApiUrl();
+    if (base.empty()) {
+        if (detail) *detail = "未配置 [api] local_url";
+        return false;
+    }
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        if (detail) *detail = "curl 初始化失败";
+        return false;
+    }
+    std::string body;
+    const std::string url = base + "/health";
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, static_cast<long>(timeoutSec > 0 ? timeoutSec : 3));
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, static_cast<long>(timeoutSec > 0 ? timeoutSec : 3));
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    const CURLcode res = curl_easy_perform(curl);
+    long code = 0;
+    if (res == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    curl_easy_cleanup(curl);
+    if (res != CURLE_OK) {
+        if (detail) *detail = std::string("无法连接 ") + url + "（" + curl_easy_strerror(res) + "）";
+        return false;
+    }
+    const bool ok = (code >= 200 && code < 300);
+    if (detail) {
+        *detail = ok ? ("OK " + url) : ("HTTP " + std::to_string(code) + " " + url);
+    }
+    return ok;
+}
+
 QwenChatCompletionResponse QwenAPI::chat_completion(const QwenChatCompletionRequest& request) {
     CURL* curl = curl_easy_init();
     QwenChatCompletionResponse response;
@@ -252,8 +288,8 @@ QwenChatCompletionResponse QwenAPI::chat_completion(const QwenChatCompletionRequ
         std::string response_string;
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response_string);
         
-        // 设置超时
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+        // 设置超时（[api] timeout_sec，默认 120s；本地 4B 在 Orin 上长上下文可能较慢）
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, static_cast<long>(ConfigManager::getInstance().getApiTimeoutSeconds()));
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
         
         // 执行请求
@@ -418,8 +454,8 @@ QwenEmbeddingResponse QwenAPI::generate_embeddings(const QwenEmbeddingRequest& r
         std::string response_string;
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response_string);
         
-        // 设置超时
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+        // 设置超时（与 chat 共用 [api] timeout_sec）
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, static_cast<long>(ConfigManager::getInstance().getApiTimeoutSeconds()));
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
         
         // 执行请求

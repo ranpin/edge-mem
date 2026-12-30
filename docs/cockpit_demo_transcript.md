@@ -2,7 +2,7 @@
 
 > 这是 `cockpit_assistant run bench/cockpit_demo_script.json` 在 **Jetson Orin（dog）** 上的真实输出（2026-10-26 录制），是 [index.html](index.html#cockpit) 座舱助手演示分步回放的原始依据。全程离线：本地 bge-small-zh INT8 embedding + 本地 qwen3-4b（消解 / 提取 / 回复生成）+ 本地 Qwen3-VL-4B（多模态轮次的图像 caption，:8098）。除逐条 embedding 的基础设施日志外，输出原样保留。
 
-**场景**：seed 40 条座舱记忆（owner=张三）→ 9 轮对话，逐个点亮 memolink 的独有机制——
+**场景**：seed 40 条座舱记忆（owner=张三）→ 9 轮对话，逐个点亮 memlink 的独有机制——
 
 1. **SUPERSEDE 版本化**：搬家后地址西湖区→滨江区，旧值失效保留、建版本链
 2. **版本化检索**：问地址返回当前值（滨江区），失效旧值不再出现

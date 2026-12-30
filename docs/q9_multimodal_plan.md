@@ -167,7 +167,7 @@ ALTER TABLE memory ADD COLUMN source_image TEXT;
 
 ### M1 · 链路跑通（功能性前置，**不是里程碑数字**）
 
-VLM caption → extract → ingest(authority=observed, source_image) 在 dog 端到端跑通；`memolink list` / `history` 能看到 observed 记忆与帧路径。二元判据。
+VLM caption → extract → ingest(authority=observed, source_image) 在 dog 端到端跑通；`memlink list` / `history` 能看到 observed 记忆与帧路径。二元判据。
 
 > 按「别把环境验证当里程碑」纪律：M1 只证明链路通，**不作为 Q9 的成果数字汇报**。Q9 的里程碑数字是 M2。
 

@@ -14,7 +14,7 @@ class QwenAPI;
 // ============================================================================
 // 接口层：记忆系统统一对外门面（docs/memory_v2_design.md §11）
 // ----------------------------------------------------------------------------
-// 应用层（memolink CLI、未来的 HTTP API / agent tool / SDK）只依赖这一个入口，
+// 应用层（memlink CLI、未来的 HTTP API / agent tool / SDK）只依赖这一个入口，
 // 不必知道内部由 MemoryStore + MemoryResolver + MemoryExtractor 三件套组装、
 // 也不必知道它们的构造顺序与依赖。这是「应用可替换、记忆系统统一对外」的落地点：
 // 换应用只重写 app/，核心 core/ 与基础设施 infra/ 一行不动。
@@ -25,6 +25,15 @@ class QwenAPI;
 //   ④ recall   query → top-k            （MemoryStore，类型特化）
 //   ⑤ update/remove/list/history/stats  （MemoryStore 显式 CRUD + 版本回溯）
 // ============================================================================
+// 一次「对话 → 记忆」的结果（remember）：保留提取状态与每条候选的落库结果，
+// 调用方无需自己拼 extract + ingest，也能区分“无事实”与“LLM/提取失败”。
+struct RememberResult {
+    bool ok = false;
+    std::string error;
+    std::vector<CandidateFact> candidates;
+    std::vector<IngestResult> results;
+};
+
 class MemorySystem {
 public:
     // llm 可为 nullptr：离线/无模型时 System-2 回退 CREATE、extract 返回空。
@@ -34,10 +43,19 @@ public:
     bool ready() const { return store_.ready(); }
     int dim() const { return store_.dim(); }
     const std::string& embedModelTag() const { return store_.embedModelTag(); }
+    const std::string& initError() const { return store_.lastError(); }
 
     // ① 提取：对话轮 → 候选事实（空数组 = 无可记事实，调用方应 NOOP）
     std::vector<CandidateFact> extract(const std::string& userTurn,
                                        const std::string& assistantTurn);
+    ExtractionResult extractDetailed(const std::string& userTurn,
+                                     const std::string& assistantTurn);
+
+    // 一步完成：提取 → 逐条消解+存储。owner/scope 为空时沿用提取器给出的值。
+    RememberResult remember(const std::string& userTurn, const std::string& assistantTurn,
+                            const std::string& owner = "", const std::string& scope = "",
+                            const std::string& authority = "asserted",
+                            const std::string& sourceSession = "", int sourceTurn = 0);
 
     // ②③ 消解 + 存储：候选事实 → 五操作之一 → 落库
     //    sourceImage = Q9 视觉来源帧路径（caption-then-embed 的溯源附件，无则空）。

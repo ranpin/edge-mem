@@ -92,6 +92,8 @@ public:
     bool ready() const { return dim_ > 0; }
     int dim() const { return dim_; }
     const std::string& embedModelTag() const { return embedModelTag_; }
+    // 未就绪原因（embedding 未配置 / 模型与已有库不匹配等），供 doctor / CLI 报错
+    const std::string& lastError() const { return initError_; }
 
     // ---- 写入（Q1：直接 CREATE；Q2 加五操作消解）----
     // validFrom 留空则用 datetime('now')；Q3 基准载入 episodic 记忆时显式传事件时间，
@@ -168,6 +170,7 @@ private:
     std::unique_ptr<TextEmbeddingGenerator> embedder_;
     int dim_ = 0;
     std::string embedModelTag_;
+    std::string initError_;
 
     std::vector<float> embed(const std::string& text);
 };

@@ -7,7 +7,7 @@
 #include <onnxruntime_cxx_api.h>
 
 struct OnnxEmbedder::Impl {
-    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "memolink-edge"};
+    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "memlink-edge"};
     Ort::SessionOptions opts;
     std::unique_ptr<Ort::Session> session;
     Ort::AllocatorWithDefaultOptions allocator;

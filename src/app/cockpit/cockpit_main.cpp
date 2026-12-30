@@ -1,5 +1,5 @@
 // ============================================================================
-// 座舱助手 CLI —— memolink app 层第二个公民（第一个是 memolink CLI）
+// 座舱助手 CLI —— memlink app 层第二个公民（第一个是 memlink CLI）
 // ----------------------------------------------------------------------------
 //   cockpit_assistant seed [--corpus path] [--owner 张三] [--db path]   载入语料
 //   cockpit_assistant run  <script.json> [--db path]                    跑脚本化对话
@@ -26,7 +26,7 @@
 
 static void usage() {
     std::cerr <<
-        "座舱助手（memolink app 层第二公民）\n"
+        "座舱助手（memlink app 层第二公民）\n"
         "用法:\n"
         "  cockpit_assistant seed    [--corpus path] [--owner 张三] [--db path]\n"
         "  cockpit_assistant run     <script.json> [--db path] [--dump store.json]\n"
@@ -172,7 +172,7 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     std::vector<std::string> args(argv + 2, argv + argc);
 
-    // 座舱助手用独立 DB，不污染 memolink CLI 的库
+    // 座舱助手用独立 DB，不污染 memlink CLI 的库
     const std::string dbPath = getOpt(args, "--db", "../database/cockpit.db");
     if (!std::filesystem::exists(dbPath)) {
         if (!InitDB::initializeDatabase(dbPath)) { std::cerr << "DB init failed\n"; return 1; }

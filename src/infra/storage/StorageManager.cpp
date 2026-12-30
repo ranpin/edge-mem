@@ -29,7 +29,21 @@ bool StorageManager::initialize() {
     
     // 启用外键约束
     enableForeignKeys();
-    
+
+    // 可靠性与隐私基础：WAL 允许读写并发（后面 daemon/MCP 会多连接读），
+    // busy_timeout 避免瞬时 database is locked；secure_delete 让删除的记录
+    // 在空闲页里也尽量不留明文（物理删除 + VACUUM 才接近彻底）。
+    sqlite3_busy_timeout(db, 5000);
+    char* errMsg = nullptr;
+    sqlite3_exec(db, "PRAGMA journal_mode = WAL;", nullptr, nullptr, &errMsg);
+    if (errMsg) sqlite3_free(errMsg);
+    errMsg = nullptr;
+    sqlite3_exec(db, "PRAGMA synchronous = NORMAL;", nullptr, nullptr, &errMsg);
+    if (errMsg) sqlite3_free(errMsg);
+    errMsg = nullptr;
+    sqlite3_exec(db, "PRAGMA secure_delete = ON;", nullptr, nullptr, &errMsg);
+    if (errMsg) sqlite3_free(errMsg);
+
     return true;
 }
 

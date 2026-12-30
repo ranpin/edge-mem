@@ -60,6 +60,9 @@ public:
     QwenChatCompletionResponse chat_completion(const QwenChatCompletionRequest& request);
     QwenEmbeddingResponse generate_embeddings(const QwenEmbeddingRequest& request);
 
+    // 轻量探测本地 llama-server 的 /health（用于 doctor / 启动自检）；不发送推理请求。
+    bool probe_local(int timeoutSec = 3, std::string* detail = nullptr) const;
+
 private:
     std::string api_key_;
     std::string base_url_;

@@ -1,6 +1,6 @@
 # 数据库设计（v2 端侧记忆系统）
 
-> 本文描述 **memolink v2 记忆系统**的数据模型。v2 只用一张 `memory` 表；旧 MIRIX v1 的 14 张表（user/agent/session/recall_memory/…）已随 legacy 代码移出构建，其旧文档归档于 `src/legacy/docs/`。权威设计与依据见 [memory_v2_design.md](memory_v2_design.md) §10。
+> 本文描述 **memlink v2 记忆系统**的数据模型。v2 只用一张 `memory` 表；旧 MIRIX v1 的 14 张表（user/agent/session/recall_memory/…）已随 legacy 代码移出构建，其旧文档归档于 `src/legacy/docs/`。权威设计与依据见 [memory_v2_design.md](memory_v2_design.md) §10。
 
 ## 概述
 
@@ -11,7 +11,7 @@ v2 用 SQLite 存储记忆，核心是单张 `memory` 表。存储层由 `infra/
 - **VectorSerializer**：embedding 向量与 BLOB 的序列化 / 反序列化。
 - **ConfigManager**：读 `config.ini`（含 `[edge]` 端侧模型路径）。
 
-数据库文件路径由 `config.ini` 的 `[database] db_path` 指定（默认 `memolink.db`）。
+数据库文件路径由 `config.ini` 的 `[database] db_path` 指定（默认 `memlink.db`）。
 
 ## `memory` 表
 

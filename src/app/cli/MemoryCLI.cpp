@@ -1,16 +1,15 @@
 // ============================================================================
-// Q6：memolink CLI——八命令串起完整记忆管线（docs/memory_v2_design.md §11）
+// memlink CLI（Q6 + 易用性迭代 1）
 // ----------------------------------------------------------------------------
-//   memolink extract  --user "..." --assistant "..."   # ① 提取生成（MemoryExtractor）
-//   memolink ingest   "..." --type semantic            # ②③ 消解+存储（MemoryResolver）
-//   memolink recall   "..." --top 4 [--type episodic] [--history]  # ④ 检索
-//   memolink update   <id> "..."                       # 显式更新
-//   memolink remove   <id>                             # 记录级删除
-//   memolink list     [--type semantic] [--invalid]    # 列举
-//   memolink history  <id>                             # 版本链回溯
-//   memolink stats                                     # 统计
+//   memlink remember --user "..." --assistant "..."      # 对话 → 提取 → 消解 → 入库（一步到位）
+//   memlink extract  --user "..." --assistant "..."     # 只提取候选事实
+//   memlink ingest   "..." --type semantic              # 跳过提取，直接消解+存储
+//   memlink recall   "..." --top 4 [--type episodic] [--history] [--flat]
+//   memlink update   <id> "..." / remove <id>
+//   memlink list [--type T] [--invalid] / history <id> / stats
+//   memlink doctor                                      # 配置/模型/DB/LLM 自检
 //
-// 这是 demo 能被看见的前提（§11）：demo 页的「生命周期演示」就是回放这些命令的真实输出。
+// 全局选项（任意位置）：--config <path> --db <path> --json
 // 应用层只依赖接口层门面 MemorySystem，不直接碰 core 三件套（Store/Resolver/Extractor）。
 // ============================================================================
 
@@ -19,22 +18,34 @@
 #include <iostream>
 #include <iomanip>
 #include <filesystem>
+#include <optional>
+#include <cstdlib>
+#include <memory>
 #include "infra/storage/InitDB.h"
 #include "infra/storage/StorageManager.h"
+#include "infra/storage/ConfigManager.h"
 #include "memory/api/MemorySystem.h"
 #include "infra/llm/QwenAPI.h"
+#include <json/json.h>
+
+static bool g_json = false;
 
 static void usage() {
     std::cerr <<
-        "用法:\n"
-        "  memolink extract  --user \"...\" --assistant \"...\"   提取候选事实\n"
-        "  memolink ingest   \"...\" --type semantic|episodic|procedural  消解+存储\n"
-        "  memolink recall   \"...\" [--top N] [--type T] [--history]  检索\n"
-        "  memolink update   <id> \"...\"    更新\n"
-        "  memolink remove   <id>           删除\n"
-        "  memolink list     [--type T] [--invalid]  列举\n"
-        "  memolink history  <id>           版本链\n"
-        "  memolink stats                   统计\n";
+        "用法: memlink <命令> [参数] [--config PATH] [--db PATH] [--json]\n"
+        "  remember --user \"...\" [--assistant \"...\"] [--owner U] [--scope S] [--authority A]\n"
+        "            [--session ID] [--turn N]          对话 → 提取 → 消解 → 入库\n"
+        "  extract  --user \"...\" [--assistant \"...\"]   只提取候选事实\n"
+        "  ingest   \"...\" [--type semantic|episodic|procedural] [--owner U] [--scope S]\n"
+        "            [--authority asserted|observed|inferred] [--session ID] [--turn N]\n"
+        "  recall   \"...\" [--top N] [--type T] [--history] [--flat] [--owner U] [--scope S]\n"
+        "            [--authority A]                     默认类型特化检索；--flat 纯余弦\n"
+        "  update   <id> \"...\"                           更新内容\n"
+        "  remove   <id>                                  删除一条记录\n"
+        "  list     [--type T] [--invalid] [--limit N] [--owner U] [--scope S]\n"
+        "  history  <id>                                  查看版本链\n"
+        "  stats                                          统计\n"
+        "  doctor                                         检查配置、embedding、DB、LLM 连通性\n";
 }
 
 static const char* actionName(MemoryAction a) { return memoryActionName(a); }
@@ -47,7 +58,6 @@ static void printMemory(const Memory& m, bool withScore = false) {
     std::cout << "  " << m.content << "\n";
 }
 
-// 从 args 里取 --key value；没有返回 def
 static std::string getOpt(const std::vector<std::string>& args, const std::string& key,
                           const std::string& def = "") {
     for (size_t i = 0; i + 1 < args.size(); ++i)
@@ -58,13 +68,149 @@ static bool hasFlag(const std::vector<std::string>& args, const std::string& key
     for (const auto& a : args) if (a == key) return true;
     return false;
 }
+// 取出并删除 --key value；返回是否出现
+static bool takeOpt(std::vector<std::string>& args, const std::string& key, std::string& out) {
+    for (size_t i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] == key) {
+            out = args[i + 1];
+            args.erase(args.begin() + i, args.begin() + i + 2);
+            return true;
+        }
+    }
+    return false;
+}
+static bool takeFlag(std::vector<std::string>& args, const std::string& key) {
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (args[i] == key) {
+            args.erase(args.begin() + i);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void emitJson(const Json::Value& root) {
+    Json::StreamWriterBuilder b;
+    b["indentation"] = "  ";
+    b["emitUTF8"] = true;   // 中文直接输出，不转成 \uXXXX
+    std::cout << Json::writeString(b, root) << std::endl;
+}
+
+static Json::Value memoryJson(const Memory& m, bool withScore = false) {
+    Json::Value j(Json::objectValue);
+    j["id"] = m.id;
+    j["type"] = memoryTypeName(m.type);
+    j["content"] = m.content;
+    j["valid"] = m.valid;
+    j["strength"] = m.strength;
+    j["access_count"] = m.accessCount;
+    j["superseded_by"] = m.supersededBy;
+    j["supersedes"] = m.supersedes;
+    j["owner"] = m.owner;
+    j["scope"] = m.scope;
+    j["authority"] = m.authority;
+    j["valid_from"] = m.validFrom;
+    j["valid_until"] = m.validUntil;
+    j["source_session"] = m.sourceSession;
+    j["source_turn"] = m.sourceTurn;
+    j["source_image"] = m.sourceImage;
+    j["created_at"] = m.createdAt;
+    j["updated_at"] = m.updatedAt;
+    if (withScore) j["score"] = m.score;
+    return j;
+}
+
+static Json::Value candidateJson(const CandidateFact& f) {
+    Json::Value j(Json::objectValue);
+    j["text"] = f.text;
+    j["type"] = memoryTypeName(f.type);
+    j["owner"] = f.owner;
+    j["scope"] = f.scope;
+    return j;
+}
+
+static Json::Value ingestResultJson(const IngestResult& r) {
+    Json::Value j(Json::objectValue);
+    j["action"] = actionName(r.action);
+    j["id"] = r.id;
+    j["similarity"] = r.similarity;
+    j["used_llm"] = r.usedLlm;
+    j["reason"] = r.reason;
+    j["blocked_by_authority"] = r.blockedByAuthority;
+    j["authority_promoted"] = r.authorityPromoted;
+    return j;
+}
+
+static GovernanceFilter buildGov(const std::vector<std::string>& args) {
+    GovernanceFilter gov;
+    const std::string owner = getOpt(args, "--owner");
+    const std::string scope = getOpt(args, "--scope");
+    const std::string authority = getOpt(args, "--authority");
+    if (!owner.empty()) gov.owner = owner;
+    if (!scope.empty()) gov.scope = scope;
+    if (!authority.empty()) gov.authority = authority;
+    return gov;
+}
+
+static int parseInt(const std::string& s, int def) {
+    try { return std::stoi(s); } catch (...) { return def; }
+}
 
 int main(int argc, char** argv) {
-    if (argc < 2) { usage(); return 1; }
-    const std::string cmd = argv[1];
-    std::vector<std::string> args(argv + 2, argv + argc);
+    std::vector<std::string> raw(argv + 1, argv + argc);
 
-    const std::string dbPath = "../database/memolink.db";
+    // 全局选项：先取走 --config / --db / --json
+    std::string configOpt, dbOpt;
+    takeOpt(raw, "--config", configOpt);
+    takeOpt(raw, "--db", dbOpt);
+    g_json = takeFlag(raw, "--json");
+
+    if (configOpt.empty()) {
+        const char* envCfg = std::getenv("MEMLINK_CONFIG");
+        if (envCfg) configOpt = envCfg;
+    }
+    if (!configOpt.empty()) {
+#ifdef _WIN32
+        _putenv_s("MEMLINK_CONFIG", configOpt.c_str());
+#else
+        setenv("MEMLINK_CONFIG", configOpt.c_str(), 1);
+#endif
+    }
+
+    if (raw.empty()) { usage(); return 1; }
+    const std::string cmd = raw[0];
+    std::vector<std::string> args(raw.begin() + 1, raw.end());
+
+    ConfigManager& cfg = ConfigManager::getInstance();
+    if (!configOpt.empty() && !cfg.isLoaded()) {
+        std::cerr << "无法加载配置文件: " << configOpt << "\n";
+        return 1;
+    }
+
+    // DB 路径：--db > MEMLINK_DB > config [database] db_path（相对配置文件目录）> 旧默认
+    std::string dbPath = dbOpt;
+    if (dbPath.empty()) {
+        const char* envDb = std::getenv("MEMLINK_DB");
+        if (envDb && envDb[0] != '\0') dbPath = envDb;
+    }
+    if (dbPath.empty()) {
+        const std::string cfgDb = cfg.getDatabasePath();
+        if (!cfgDb.empty()) {
+            std::filesystem::path p(cfgDb);
+            if (p.is_relative()) p = std::filesystem::path(cfg.getConfigDir()) / p;
+            dbPath = p.lexically_normal().string();
+        } else {
+            dbPath = "../database/memlink.db";
+        }
+    }
+    {
+        std::filesystem::path p(dbPath);
+        if (p.has_parent_path() && !p.parent_path().empty()) {
+            std::error_code ec;
+            std::filesystem::create_directories(p.parent_path(), ec);
+        }
+    }
+
     if (!std::filesystem::exists(dbPath)) {
         if (!InitDB::initializeDatabase(dbPath)) { std::cerr << "DB init failed\n"; return 1; }
     }
@@ -72,40 +218,185 @@ int main(int argc, char** argv) {
     if (!storage.initialize()) { std::cerr << "storage init failed\n"; return 1; }
 
     QwenAPI llm;   // 走 config.ini 的 local_url（本地 llama-server）
-    // 接口层门面：内部按 store_ → resolver_ → extractor_ 顺序组装 core 三件套
     MemorySystem mem(storage, &llm);
-    if (!mem.ready()) { std::cerr << "store 未就绪（config.ini [edge] 没配模型？）\n"; return 1; }
 
+    // ------------------------------------------------------------------ doctor
+    if (cmd == "doctor") {
+        Json::Value j(Json::objectValue);
+        j["config"]["path"] = cfg.getConfigPath();
+        j["config"]["loaded"] = cfg.isLoaded();
+        j["db"]["path"] = dbPath;
+        j["embedding"]["ready"] = mem.ready();
+        j["embedding"]["dim"] = mem.dim();
+        j["embedding"]["model"] = mem.embedModelTag();
+        j["embedding"]["error"] = mem.initError();
+        if (mem.ready()) {
+            auto st = mem.stats();
+            j["db"]["ready"] = true;
+            j["db"]["total"] = st.total;
+            j["db"]["valid"] = st.valid;
+            j["db"]["invalid"] = st.invalid;
+        } else {
+            j["db"]["ready"] = false;
+        }
+
+        const std::string localUrl = cfg.getLocalApiUrl();
+        const bool hasCloudKey = !cfg.getApiKey().empty() || std::getenv("DASHSCOPE_API_KEY");
+        j["llm"]["local_url"] = localUrl;
+        std::string probeDetail;
+        if (!localUrl.empty()) {
+            j["llm"]["configured"] = true;
+            j["llm"]["mode"] = "local";
+            j["llm"]["probe_ok"] = llm.probe_local(3, &probeDetail);
+            j["llm"]["detail"] = probeDetail;
+        } else if (hasCloudKey) {
+            j["llm"]["configured"] = true;
+            j["llm"]["mode"] = "cloud";
+        } else {
+            j["llm"]["configured"] = false;
+            j["llm"]["error"] = "未配置 [api] local_url（remember / System-2 不可用；直写 ingest 仍可用）";
+        }
+
+        if (g_json) {
+            emitJson(j);
+        } else {
+            std::cout << "[配置] " << cfg.getConfigPath()
+                      << (cfg.isLoaded() ? "  (已加载)" : "  (未找到，使用默认值)") << "\n";
+            std::cout << "[数据库] " << dbPath << "\n";
+            if (mem.ready()) {
+                std::cout << "[OK] embedding: " << mem.embedModelTag() << " (" << mem.dim() << " 维)\n";
+                auto st = mem.stats();
+                std::cout << "[OK] 记忆库: total=" << st.total << " valid=" << st.valid
+                          << " invalid=" << st.invalid << "\n";
+            } else {
+                std::cout << "[FAIL] embedding/记忆库未就绪: " << mem.initError() << "\n";
+            }
+            if (!localUrl.empty()) {
+                if (j["llm"]["probe_ok"].asBool())
+                    std::cout << "[OK] LLM: " << probeDetail << "\n";
+                else
+                    std::cout << "[WARN] LLM 不可达: " << probeDetail
+                              << "（start llama-server 后重试；不影响直写 ingest）\n";
+            } else if (hasCloudKey) {
+                std::cout << "[OK] LLM: 云端 API 已配置\n";
+            } else {
+                std::cout << "[WARN] " << j["llm"]["error"].asString() << "\n";
+            }
+        }
+        return mem.ready() ? 0 : 1;
+    }
+
+    if (!mem.ready()) {
+        const std::string msg = mem.initError().empty() ? "记忆库未就绪" : mem.initError();
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["ok"] = false;
+            j["error"] = msg;
+            emitJson(j);
+        }
+        std::cerr << "store 未就绪: " << msg << "\n（运行 memlink doctor 查看排查）\n";
+        return 1;
+    }
+
+    // ------------------------------------------------------------------ remember
+    if (cmd == "remember") {
+        const std::string user = getOpt(args, "--user");
+        const std::string assistant = getOpt(args, "--assistant");
+        const std::string owner = getOpt(args, "--owner");
+        const std::string scope = getOpt(args, "--scope");
+        const std::string authority = getOpt(args, "--authority", "asserted");
+        const std::string session = getOpt(args, "--session");
+        const int turn = parseInt(getOpt(args, "--turn", "0"), 0);
+        if (user.empty() && assistant.empty()) {
+            std::cerr << "remember 需要 --user 和/或 --assistant\n";
+            return 1;
+        }
+        RememberResult rr = mem.remember(user, assistant, owner, scope, authority, session, turn);
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["ok"] = rr.ok;
+            if (!rr.ok) j["error"] = rr.error;
+            Json::Value cands(Json::arrayValue);
+            for (const auto& f : rr.candidates) cands.append(candidateJson(f));
+            j["candidates"] = cands;
+            Json::Value results(Json::arrayValue);
+            for (const auto& r : rr.results) results.append(ingestResultJson(r));
+            j["results"] = results;
+            emitJson(j);
+        } else if (!rr.ok) {
+            std::cerr << "提取失败: " << rr.error << "\n";
+        } else {
+            std::cout << "提取出 " << rr.candidates.size() << " 条候选事实:\n";
+            for (size_t i = 0; i < rr.candidates.size(); ++i) {
+                const auto& f = rr.candidates[i];
+                std::cout << "  [" << memoryTypeName(f.type) << "/" << f.owner << "/" << f.scope
+                          << "] " << f.text;
+                if (i < rr.results.size()) {
+                    const auto& r = rr.results[i];
+                    std::cout << "  → " << actionName(r.action) << " id=" << r.id
+                              << (r.usedLlm ? " [System-2]" : " [System-1]");
+                }
+                std::cout << "\n";
+            }
+            if (rr.candidates.empty()) std::cout << "  （无可记事实 → NOOP）\n";
+        }
+        return rr.ok ? 0 : 1;
+    }
+
+    // ------------------------------------------------------------------ extract
     if (cmd == "extract") {
         const std::string user = getOpt(args, "--user");
         const std::string assistant = getOpt(args, "--assistant");
-        auto facts = mem.extract(user, assistant);
-        std::cout << "提取出 " << facts.size() << " 条候选事实:\n";
-        for (const auto& f : facts)
-            std::cout << "  [" << memoryTypeName(f.type) << "/" << f.owner << "/" << f.scope
-                      << "] " << f.text << "\n";
-        if (facts.empty()) std::cout << "  （无可记事实 → NOOP）\n";
-        return 0;
+        ExtractionResult er = mem.extractDetailed(user, assistant);
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["ok"] = er.ok;
+            if (!er.ok) j["error"] = er.error;
+            Json::Value cands(Json::arrayValue);
+            for (const auto& f : er.facts) cands.append(candidateJson(f));
+            j["candidates"] = cands;
+            emitJson(j);
+        } else if (!er.ok) {
+            std::cerr << "提取失败: " << er.error << "\n";
+        } else {
+            std::cout << "提取出 " << er.facts.size() << " 条候选事实:\n";
+            for (const auto& f : er.facts)
+                std::cout << "  [" << memoryTypeName(f.type) << "/" << f.owner << "/" << f.scope
+                          << "] " << f.text << "\n";
+            if (er.facts.empty()) std::cout << "  （无可记事实 → NOOP）\n";
+        }
+        return er.ok ? 0 : 1;
     }
 
+    // ------------------------------------------------------------------ ingest
     if (cmd == "ingest") {
         if (args.empty()) { usage(); return 1; }
         const std::string text = args[0];
         MemoryType type = MemoryType::Semantic;
         memoryTypeFromName(getOpt(args, "--type", "semantic"), type);
-        IngestResult r = mem.ingest(text, type);
-        std::cout << "动作=" << actionName(r.action)
-                  << " id=" << r.id
-                  << " sim=" << std::fixed << std::setprecision(3) << r.similarity
-                  << (r.usedLlm ? " [System-2]" : " [System-1]") << "\n"
-                  << "  理由: " << r.reason << "\n";
-        return 0;
+        const std::string owner = getOpt(args, "--owner", "user");
+        const std::string scope = getOpt(args, "--scope", "private");
+        const std::string authority = getOpt(args, "--authority", "asserted");
+        const std::string session = getOpt(args, "--session");
+        const int turn = parseInt(getOpt(args, "--turn", "0"), 0);
+        IngestResult r = mem.ingest(text, type, owner, scope, authority, session, turn);
+        if (g_json) {
+            emitJson(ingestResultJson(r));
+        } else {
+            std::cout << "动作=" << actionName(r.action)
+                      << " id=" << r.id
+                      << " sim=" << std::fixed << std::setprecision(3) << r.similarity
+                      << (r.usedLlm ? " [System-2]" : " [System-1]") << "\n"
+                      << "  理由: " << r.reason << "\n";
+        }
+        return r.action == MemoryAction::Failed ? 1 : 0;
     }
 
+    // ------------------------------------------------------------------ recall
     if (cmd == "recall") {
         if (args.empty()) { usage(); return 1; }
         const std::string query = args[0];
-        const int top = std::stoi(getOpt(args, "--top", "4"));
+        const int top = parseInt(getOpt(args, "--top", "4"), 4);
         std::optional<MemoryType> filter;
         const std::string tname = getOpt(args, "--type");
         if (!tname.empty()) {
@@ -113,30 +404,65 @@ int main(int argc, char** argv) {
             if (memoryTypeFromName(tname, t)) filter = t;
         }
         const bool history = hasFlag(args, "--history");
-        auto hits = mem.recall(query, top, filter, history);
-        std::cout << "查询「" << query << "」 top-" << top << ":\n";
-        for (const auto& m : hits) printMemory(m, /*withScore=*/true);
-        if (hits.empty()) std::cout << "  （无命中）\n";
+        const bool flat = hasFlag(args, "--flat");
+        const GovernanceFilter gov = buildGov(args);
+        const bool typed = !flat && !filter.has_value();
+        std::vector<Memory> hits = typed
+            ? mem.recallTyped(query, top, history, gov)
+            : mem.recall(query, top, filter, history, gov);
+
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["query"] = query;
+            j["typed"] = typed;
+            if (typed) j["intent"] = memoryTypeName(MemoryStore::detectQueryIntent(query));
+            Json::Value items(Json::arrayValue);
+            for (const auto& m : hits) items.append(memoryJson(m, true));
+            j["items"] = items;
+            emitJson(j);
+        } else {
+            std::cout << "查询「" << query << "」 top-" << top
+                      << (typed ? "（类型特化）" : "（余弦过滤）") << ":\n";
+            for (const auto& m : hits) printMemory(m, /*withScore=*/true);
+            if (hits.empty()) std::cout << "  （无命中）\n";
+        }
         return 0;
     }
 
+    // ------------------------------------------------------------------ update
     if (cmd == "update") {
         if (args.size() < 2) { usage(); return 1; }
-        const int id = std::stoi(args[0]);
+        const int id = parseInt(args[0], -1);
         const std::string text = args[1];
         const bool ok = mem.update(id, text);
-        std::cout << (ok ? "已更新 #" : "更新失败 #") << id << "\n";
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["ok"] = ok;
+            j["id"] = id;
+            emitJson(j);
+        } else {
+            std::cout << (ok ? "已更新 #" : "更新失败 #") << id << "\n";
+        }
         return ok ? 0 : 1;
     }
 
+    // ------------------------------------------------------------------ remove
     if (cmd == "remove") {
         if (args.empty()) { usage(); return 1; }
-        const int id = std::stoi(args[0]);
+        const int id = parseInt(args[0], -1);
         const bool ok = mem.remove(id);
-        std::cout << (ok ? "已删除 #" : "删除失败 #") << id << "\n";
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["ok"] = ok;
+            j["id"] = id;
+            emitJson(j);
+        } else {
+            std::cout << (ok ? "已删除 #" : "删除失败 #") << id << "\n";
+        }
         return ok ? 0 : 1;
     }
 
+    // ------------------------------------------------------------------ list
     if (cmd == "list") {
         std::optional<MemoryType> filter;
         const std::string tname = getOpt(args, "--type");
@@ -145,27 +471,63 @@ int main(int argc, char** argv) {
             if (memoryTypeFromName(tname, t)) filter = t;
         }
         const bool invalid = hasFlag(args, "--invalid");
-        auto rows = mem.list(filter, 0, invalid);
-        std::cout << "共 " << rows.size() << " 条" << (invalid ? "（含失效）" : "") << ":\n";
-        for (const auto& m : rows) printMemory(m);
+        const int limit = parseInt(getOpt(args, "--limit", "0"), 0);
+        const GovernanceFilter gov = buildGov(args);
+        auto rows = mem.list(filter, limit, invalid, gov);
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["count"] = static_cast<int>(rows.size());
+            Json::Value items(Json::arrayValue);
+            for (const auto& m : rows) items.append(memoryJson(m));
+            j["items"] = items;
+            emitJson(j);
+        } else {
+            std::cout << "共 " << rows.size() << " 条" << (invalid ? "（含失效）" : "") << ":\n";
+            for (const auto& m : rows) printMemory(m);
+        }
         return 0;
     }
 
+    // ------------------------------------------------------------------ history
     if (cmd == "history") {
         if (args.empty()) { usage(); return 1; }
-        const int id = std::stoi(args[0]);
+        const int id = parseInt(args[0], -1);
         auto chain = mem.history(id);
-        std::cout << "#" << id << " 的版本链（旧→新）:\n";
-        for (const auto& m : chain) printMemory(m);
-        if (chain.empty()) std::cout << "  （无此记忆或无版本链）\n";
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["id"] = id;
+            j["count"] = static_cast<int>(chain.size());
+            Json::Value items(Json::arrayValue);
+            for (const auto& m : chain) items.append(memoryJson(m));
+            j["items"] = items;
+            emitJson(j);
+        } else {
+            std::cout << "#" << id << " 的版本链（旧→新）:\n";
+            for (const auto& m : chain) printMemory(m);
+            if (chain.empty()) std::cout << "  （无此记忆或无版本链）\n";
+        }
         return 0;
     }
 
+    // ------------------------------------------------------------------ stats
     if (cmd == "stats") {
         auto st = mem.stats();
-        std::cout << "total=" << st.total << " valid=" << st.valid << " invalid=" << st.invalid
-                  << "\n  semantic=" << st.semantic << " episodic=" << st.episodic
-                  << " procedural=" << st.procedural << "\n";
+        if (g_json) {
+            Json::Value j(Json::objectValue);
+            j["total"] = st.total;
+            j["valid"] = st.valid;
+            j["invalid"] = st.invalid;
+            j["semantic"] = st.semantic;
+            j["episodic"] = st.episodic;
+            j["procedural"] = st.procedural;
+            j["dim"] = st.dim;
+            j["embed_model"] = mem.embedModelTag();
+            emitJson(j);
+        } else {
+            std::cout << "total=" << st.total << " valid=" << st.valid << " invalid=" << st.invalid
+                      << "\n  semantic=" << st.semantic << " episodic=" << st.episodic
+                      << " procedural=" << st.procedural << "\n";
+        }
         return 0;
     }
 

@@ -4,20 +4,27 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <cstdlib>
 
 // 静态成员初始化
 ConfigManager* ConfigManager::instance = nullptr;
 
 ConfigManager::ConfigManager(const std::string& configFile) : configFile(configFile) {
-    // 尝试多个可能的配置文件路径
-    std::vector<std::string> configPaths = {
-        configFile,                    // 默认路径
-        "../" + configFile,           // 上级目录
-        "../../" + configFile,        // 上上级目录
-        "config/" + configFile        // config子目录
-    };
+    // 配置文件查找：显式 MEMLINK_CONFIG 优先且只认它；否则兼容原有相对路径查找
+    std::vector<std::string> configPaths;
+    const char* envCfg = std::getenv("MEMLINK_CONFIG");
+    if (envCfg && envCfg[0] != '\0') {
+        configPaths.push_back(envCfg);
+    } else {
+        configPaths = {
+            configFile,                    // 默认路径
+            "../" + configFile,           // 上级目录
+            "../../" + configFile,        // 上上级目录
+            "config/" + configFile        // config子目录
+        };
+    }
     
-    std::string actualConfigFile = configFile;
+    std::string actualConfigFile = configPaths.front();
     for (const auto& path : configPaths) {
         std::ifstream file(path);
         if (file.is_open()) {
@@ -102,7 +109,24 @@ bool ConfigManager::loadConfig() {
     }
     
     file.close();
+    loaded_ = true;
     return true;
+}
+
+std::string ConfigManager::getConfigDir() const {
+    const size_t pos = configFile.find_last_of("/\\");
+    if (pos == std::string::npos) return ".";
+    return configFile.substr(0, pos);
+}
+
+int ConfigManager::getApiTimeoutSeconds() const {
+    const std::string v = getConfig("api.timeout_sec", "120");
+    try {
+        const int n = std::stoi(v);
+        return n > 0 ? n : 120;
+    } catch (...) {
+        return 120;
+    }
 }
 
 bool ConfigManager::saveConfig() {
@@ -162,7 +186,7 @@ void ConfigManager::setVlmApiUrl(const std::string& vlmApiUrl) {
 
 // 数据库配置
 std::string ConfigManager::getDatabasePath() const {
-    return getConfig("database.db_path", "memolink.db");
+    return getConfig("database.db_path", "memlink.db");
 }
 
 void ConfigManager::setDatabasePath(const std::string& dbPath) {
@@ -196,7 +220,7 @@ void ConfigManager::setMultimodalModelName(const std::string& modelName) {
     setConfig("model.multimodal_model_name", modelName);
 }
 
-// 端侧推理配置（仅 MEMOLINK_ENABLE_EDGE 构建使用）
+// 端侧推理配置（仅 MEMLINK_ENABLE_EDGE 构建使用）
 std::string ConfigManager::getEdgeEmbeddingModelPath() const {
     return getConfig("edge.embedding_model_path", "");
 }
