@@ -269,7 +269,7 @@ VLM caption → extract → ingest(authority=observed, source_image) 在 dog 端
   - 但座舱 demo 已证明**提取器对裸事实句会 NOOP**，caption 必须是**完整叙述句**才能被 extract 接住
   - ⇒ 定向提问的极短输出（「B2 / 234」）**喂不进提取器**。需折中：**定向提问拿准字段值 → 再模板化成叙述句**（如「车辆停在 B2 层 234 号车位」），或分两段 prompt。这个折中要在实现时定并验证。
 - **真实场景帧集**（合规来源，非 gated）+ GT 标注 + **真实帧上重扫分辨率**（§1.6 的合成图结论不能外推）
-- Q9 测试 harness（`test/test_multimodal_authority.cpp` 或 bench 脚本）
+- Q9 测试 harness（`test/cpp/test_multimodal_authority.cpp` 或 bench 脚本）
 - demo 页多模态轮次（展示版本链 + 帧附件）
 
 ---
@@ -330,7 +330,7 @@ VLM caption → extract → ingest(authority=observed, source_image) 在 dog 端
 | 存储路径 | `ingestText` / `supersede` 收 `sourceImage`；**`supersede` 加 `authorityOverride`**——observed 取代 asserted 时新记录写 observed，**不继承旧记录的 asserted**（原实现继承，会让 authority 优先级白做） | C2–C13 |
 | authority 闸门 | `authorityRank`（observed=2 > asserted=1 > inferred=0，未知/空按 asserted）+ `applyAuthorityGate`（**刻意做成 public static 纯函数**） | A1–A6、B1–B13 |
 | 接线 | `resolve(candidate, type, authority)` 在 System-1 REINFORCE 与 System-2 两条出口后过闸门；`ingest(..., sourceImage)` 透传；`MemorySystem` 门面同步 | D1–D4 |
-| 测试 | `test/test_multimodal_authority.cpp`（CMake EDGE 块注册） | **36/36 PASS** |
+| 测试 | `test/cpp/test_multimodal_authority.cpp`（CMake EDGE 块注册） | **36/36 PASS** |
 
 **为什么闸门必须是纯函数**：无 LLM 时 System-2 回退 CREATE、`targetId=0`，闸门在 `resolve()` 里**根本不会触发**。做成 public static 纯函数才能离线确定性验证整张真值表——这是本实现最关键的可测性设计。
 

@@ -2,7 +2,7 @@
 """MCP stdio + HTTP API 冒烟测试（不需要真实 4B LLM：自带 mock OpenAI 服务）。
 
 用法:
-  python3 test/mcp_http_smoke.py [--bin build/edge-mem] [--embedding-model PATH] [--tokenizer PATH]
+  python3 test/scripts/mcp_http_smoke.py [--bin build/edge-mem] [--embedding-model PATH] [--tokenizer PATH]
 
 默认从仓库根目录找 build/edge-mem，embedding 模型默认 /opt/models/bge-small-zh/。
 测试内容：
@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.dirname(os.path.dirname(HERE))
 
 PASSED = 0
 

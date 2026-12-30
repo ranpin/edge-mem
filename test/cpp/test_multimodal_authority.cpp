@@ -16,7 +16,7 @@
 // 设计说明：authority 闸门刻意做成 public static 纯函数（applyAuthorityGate）——
 // 无 LLM 时 System-2 回退 CREATE、闸门在 resolve() 里根本不会被触发，所以闸门逻辑
 // 本身必须能离线独立验证。「System-2 产出 SUPERSEDE/UPDATE 后过闸门」的端到端路径
-// 需要本地 LLM，属 M2 在 dog 上的实测部分（docs/q9_multimodal_plan.md §2）。
+// 需要本地 LLM，属 M2 在 dog 上的实测部分（docs/04-multimodal-q9.md §2）。
 
 static int g_pass = 0, g_fail = 0;
 

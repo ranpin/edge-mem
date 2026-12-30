@@ -21,9 +21,9 @@
 | **Q7** | 治理标签过滤 + 强度衰减淘汰 | test_memory_governance 27/27（owner/scope/authority 过滤 + episodic 先淘汰 / procedural 最后） |
 | **Q9** | 多模态记忆（帧→VLM caption→observed 记忆）+ authority 感知消解 | M2 authority 裁决 **18/18**（冲突场景集）；M3 既有闸门不回归；M4b 关键字段 **8/9**（14 帧 Commons 真实图）+ 钉分辨率 + 二次确认降级 |
 
-基础设施对拍（Orin 实测）：自写 C++ WordPiece 分词器与 HuggingFace 逐 token **25/25** 一致；ONNX INT8 embedding 与 Python onnxruntime 余弦 **1.00000000**（见[测试说明](docs/testing.md)）。
+基础设施对拍（Orin 实测）：自写 C++ WordPiece 分词器与 HuggingFace 逐 token **25/25** 一致；ONNX INT8 embedding 与 Python onnxruntime 余弦 **1.00000000**（见[测试说明](docs/09-testing.md)）。
 
-**工程指标**（2026-12-30，x86_64 WSL2 Release + bge-small-zh INT8、4 线程、无 LLM；完整口径与复现见 [docs/performance.md](docs/performance.md)）：
+**工程指标**（2026-12-30，x86_64 WSL2 Release + bge-small-zh INT8、4 线程、无 LLM；完整口径与复现见 [docs/08-performance.md](docs/08-performance.md)）：
 
 | 指标 | 实测 |
 |---|---|
@@ -33,25 +33,37 @@
 | 常驻 `serve`/`mcp` RSS | 73–76 MiB（10k 条含检索缓存 101 MiB） |
 | SQLite 占用 | 空库 24 KiB；**约 4.1 KiB/条**（10,000 条 = 39.6 MiB） |
 
-一句话结论：记忆全生命周期在 Orin 离线跑通、每个机制有实测闸门；本地小模型的语义判断有已知误差，机制细节与边界见 [v2 设计文档 §15](docs/memory_v2_design.md) 与 [Q9 方案 §5](docs/q9_multimodal_plan.md)。
+一句话结论：记忆全生命周期在 Orin 离线跑通、每个机制有实测闸门；本地小模型的语义判断有已知误差，机制细节与边界见 [v2 设计文档 §15](docs/03-memory-design.md) 与 [Q9 方案 §5](docs/04-multimodal-q9.md)。
 
 ## 文档导航
 
+**设计与原理**（先读）
+
 | 文档 | 内容 |
 |---|---|
-| [memory_v2_design.md](docs/memory_v2_design.md) | **权威设计**：Q1–Q7 + Q9 闸门、五操作消解 / 版本化 / 类型检索 / 治理机制、实测结果、边界 |
-| [q9_multimodal_plan.md](docs/q9_multimodal_plan.md) | Q9 多模态：caption-then-embed、authority 感知消解、M1–M4 实测与遗留收尾项 |
-| [architecture.md](docs/architecture.md) | 四层架构（app → api → core → infra）、各层职责、legacy 代码处置 |
-| [database.md](docs/database.md) | `memory` 表 schema：治理 / 版本化 / 溯源字段、暴力余弦 + 内存缓存的取舍 |
-| [performance.md](docs/performance.md) | **存储占用 / 性能 / 打包**：打包体积、DB 占用、延迟与 RSS 实测、第二轮优化说明、复现方式 |
-| [models.md](docs/models.md) | **模型替换与选型**：只改配置换 embedding / LLM / VLM，Qwen3-0.6B / Qwen3.5-0.8B 实测与边界 |
-| [agent_integration.md](docs/agent_integration.md) | **Agent 接入指南**：MCP（stdio / Streamable HTTP）、HTTP JSON API、Skill 安装、安全与排查 |
-| [requirements_status.md](docs/requirements_status.md) | **已实现需求总览**：逐项状态（内核 / 迭代 1–4 / 运维 / 安全 / 许可）、入口与验证方式、未做清单 |
-| [usability_iteration.md](docs/usability_iteration.md) | 易用性与接入迭代规划与完成记录（迭代 1–4 进展、更名与指标记录） |
-| [testing.md](docs/testing.md) | 测试矩阵（闸门测试 / 冒烟 / 基准）与运行方式 |
-| [orin_edge_plan.md](docs/orin_edge_plan.md) | P0–P5 端侧化演进计划、设备依赖事实、Python 原型实测（F1–F3） |
-| [e2e_qa_plan.md](docs/e2e_qa_plan.md) | Q8 端到端 QA 三臂评测方案（edge-mem vs 朴素 RAG vs 无记忆；已预注册、未开工） |
-| [cockpit_demo_transcript.md](docs/cockpit_demo_transcript.md) | 座舱助手 demo 的 Orin 真实转录全文（线上演示页的数据来源） |
+| [01-architecture.md](docs/01-architecture.md) | 四层架构（app → api → core → infra）、各层职责、legacy 代码处置 |
+| [02-database.md](docs/02-database.md) | `memory` 表 schema：治理 / 版本化 / 溯源字段、暴力余弦 + 内存缓存的取舍 |
+| [03-memory-design.md](docs/03-memory-design.md) | **权威设计**：Q1–Q7 + Q9 闸门、五操作消解 / 版本化 / 类型检索 / 治理机制、实测结果与边界 |
+| [04-multimodal-q9.md](docs/04-multimodal-q9.md) | Q9 多模态：caption-then-embed、authority 感知消解、M1–M4 实测与遗留收尾项 |
+| [05-orin-edge.md](docs/05-orin-edge.md) | P0–P5 端侧化演进、设备依赖事实、Python 原型实测（F1–F3） |
+
+**使用、接入与指标**
+
+| 文档 | 内容 |
+|---|---|
+| [06-agent-integration.md](docs/06-agent-integration.md) | **Agent 接入指南**：MCP（stdio / Streamable HTTP）、HTTP JSON API、Skill 安装、安全与排查 |
+| [07-models.md](docs/07-models.md) | **模型替换与选型**：只改配置换 embedding / LLM / VLM，Qwen3-0.6B / Qwen3.5-0.8B 实测与边界 |
+| [08-performance.md](docs/08-performance.md) | **存储占用 / 性能 / 打包**：打包体积、DB 占用、延迟与 RSS 实测、第二轮优化说明、复现方式 |
+
+**测试、状态与记录**
+
+| 文档 | 内容 |
+|---|---|
+| [09-testing.md](docs/09-testing.md) | 测试矩阵（闸门 / 冒烟 / 基准）与运行方式 |
+| [10-requirements-status.md](docs/10-requirements-status.md) | **已实现需求总览**：逐项状态、入口与验证方式、未做清单 |
+| [11-iteration-log.md](docs/11-iteration-log.md) | 迭代规划与完成记录（迭代 1–4 进展、更名与指标记录） |
+| [12-e2e-qa-plan.md](docs/12-e2e-qa-plan.md) | Q8 端到端三臂评测方案（edge-mem vs 朴素 RAG vs 无记忆；已预注册、未开工） |
+| [13-cockpit-demo-transcript.md](docs/13-cockpit-demo-transcript.md) | 座舱助手 demo 的 Orin 真实转录全文（线上演示页的数据来源） |
 
 ## 目录结构
 
@@ -68,8 +80,11 @@ edge-mem/
 ├── skills/               edge-mem-memory/SKILL.md：教 agent 何时检索/记住/纠正/忘记（含安全规则）
 ├── scripts/              package.sh：一键打最小运行包（Release+strip+模型+ORT 库 → tar.xz，22.2 MiB）+ README
 ├── bench/                评测脚本 + bench_metrics.py（存储/性能基准）+ 语料/场景集/结果归档（见 bench/README.md）
-├── test/                 C++ 闸门测试（Q1–Q7/Q9）+ 基础设施对拍 + mock LLM / CLI / OpenCode 冒烟脚本
-├── docs/                 文档 13 篇（见上表）+ demo 页 index.html（cockpit.html 为旧链接跳转兜底）
+├── test/                 测试总览见 test/README.md
+│   ├── cpp/              12 个 C++ 测试（Q1–Q9 闸门 + 基础设施对拍 + 意图路由；CMake 构建）
+│   ├── scripts/          Python 脚本：mock_llm_server / mcp_http_smoke / cli_smoke / opencode_e2e
+│   └── legacy/           10 个旧 v1 测试（已移出构建，仅留档参考）
+├── docs/                 文档 13 篇，按 01–13 编号（见上表）+ demo 页 index.html（cockpit.html 为旧链接跳转兜底）
 │   └── frames/           demo 来源帧 + ATTRIBUTION.md（Commons 署名）
 ├── database/             SQLite 库文件目录（*.db 已 gitignore）
 ├── config.ini            配置：DB 路径 / [api] LLM 地址与模型名 / [edge] 模型与分词器路径
@@ -79,20 +94,20 @@ edge-mem/
 
 ## 进展与计划
 
-- [x] P0–P5 端侧化：C++ WordPiece + ONNX INT8 embedding（对拍 25/25、余弦 1.00000000）、三域检索评测
-- [x] Q1–Q7 闸门全部通过（Orin 实跑）：版本化 CRUD、五操作消解、类型特化检索、受约束提取、LongMemEval 接入、CLI + demo 页、治理与淘汰
-- [x] Q9 多模态机制：authority 裁决 18/18、既有闸门不回归、caption 关键字段 8/9 + 钉分辨率 + 二次确认降级
-- [x] 座舱助手应用 + 在线 demo 页（生命周期 / 座舱双 tab，Playwright 23/23）；旧桌面端代码隔离进 `src/legacy/` 并移出构建
-- [x] 易用性迭代 1：embedding fail-fast、`embed_model` 失配拦截、`--config`/`EDGE_MEM_CONFIG` + `--db`/`EDGE_MEM_DB`、`remember`/`doctor`/`--json`、可配超时、SQLite WAL、确定性测试进 ctest
-- [x] 易用性迭代 2：MCP stdio + Streamable HTTP（`edge-mem mcp` / `POST /mcp`）、HTTP JSON API（`edge-mem serve` + `--token`）、`skills/edge-mem-memory/SKILL.md`、`export`/`import`、批量 `remove`
-- [x] 性能第二轮：embedding 常驻内存缓存（写穿 + 多进程 `data_version` 校验）+ 消解向量复用 —— recall 1k/10k p50 **9.1 / 38.6 ms**（−60~79%），直写 **11.1 ms**（−62%）
-- [x] 打包：`scripts/package.sh` → `.tar.xz` **22.2 MiB**（−61%）；模型只改配置替换（`llm_model`/`no_think`/`enable_thinking` 等），Qwen3-0.6B / Qwen3.5-0.8B 已实测
-- [x] 更名 `edge-mem` + GitHub 仓库/Pages 同步；许可证改为 **PolyForm Noncommercial 1.0.0（禁止商业使用）**
-- [ ] Q8 端到端 QA 三臂评测（方案已预注册、未开工，见 [e2e_qa_plan.md](docs/e2e_qa_plan.md)）
+**已完成**
+
+- **内核与闸门（Orin 实测）**：P0–P5 端侧化（WordPiece 25/25、ONNX INT8 余弦 1.00000000）；Q1–Q7、Q9 闸门全部通过（含座舱助手 + 在线 demo、Playwright 23/23）；旧桌面端移入 `src/legacy/` 并移出构建。
+- **工程化与接入（迭代 1–2 + 运维）**：embedding fail-fast / 失配拦截、`--config`/`--db`/`--json`、`remember`/`doctor`、WAL；MCP stdio + Streamable HTTP、HTTP JSON API + `--token`、Skill、`export`/`import`、批量 `remove`。
+- **性能与打包**：embedding 内存缓存 + 消解向量复用（recall 1k/10k p50 9.1/38.6 ms、直写 11.1 ms）；`scripts/package.sh` 产出 22.2 MiB `.tar.xz`（−61%）。
+- **模型与许可**：embedding / LLM / VLM 只改配置替换（Qwen3-0.6B、Qwen3.5-0.8B 已实测）；更名 `edge-mem` + GitHub/Pages 同步；许可证改为 PolyForm Noncommercial 1.0.0（禁止商用）。
+
+**待办**
+
+- [ ] Q8 端到端三臂评测（[12-e2e-qa-plan.md](docs/12-e2e-qa-plan.md)，方案已预注册、未开工）
 - [ ] 迭代 3 其余：对话级提取、混合检索、双时间、约束解码、异步写、模型对比（等评测数据/真机）
-- [ ] 迭代 4 其余：来源标签 + 写入信任策略、`private` 落盘加密、结构化日志指标（见 [requirements_status.md](docs/requirements_status.md)）
-- [ ] 实机验证：Orin 回归（当前无设备）+ Claude Code / Codex / Cursor 客户端实连（OpenCode 已实测 7 轮）
-- [ ] Q9 收尾与遗留风险：拦下方向的真实应用 demo；caption「稳定误读」/ 运动模糊 / 逆光 / 小字号难例未测
+- [ ] 迭代 4 其余：来源标签 + 写入信任策略、`private` 落盘加密、结构化日志指标（[10-requirements-status.md](docs/10-requirements-status.md)）
+- [ ] Q9 收尾：拦下方向的真实应用 demo；caption「稳定误读」/ 运动模糊 / 逆光 / 小字号难例未测
+- [ ] 实机验证：Orin 回归（当前无设备）；Claude Code / Codex / Cursor 实连（OpenCode 已实测 7 轮）
 
 ## 快速开始
 
@@ -112,7 +127,7 @@ make -j8 edge-mem
 - **配置与数据库定位**：配置 `--config PATH` > 环境变量 `EDGE_MEM_CONFIG` > 当前/上级目录 `config.ini`；数据库 `--db PATH` > `EDGE_MEM_DB` > `config.ini` 的 `[database] db_path`（相对配置文件目录）。
 - **可靠失败**：embedding 未配置/模型不匹配时直接报错并给出修复指引（不再生成假向量）；LLM 不可达时 `remember` 明确报错，`ingest`/`recall` 仍可用。
 - **脚本友好**：全局 `--json` 输出纯 JSON（中文直出）；库内日志走 stderr。
-- 测试：`cd build && ctest --output-on-failure`（7 个确定性测试，不依赖 LLM）；完整矩阵与冒烟脚本见 [docs/testing.md](docs/testing.md)。
+- 测试：`cd build && ctest --output-on-failure`（7 个确定性测试，不依赖 LLM）；完整矩阵与冒烟脚本见 [docs/09-testing.md](docs/09-testing.md)。
 
 ## CLI：`edge-mem`
 
@@ -146,7 +161,7 @@ edge-mem remove --session old-session-123 --config config.ini         # 批量�
 
 ## 存储占用与性能（摘要）
 
-口径：x86_64 WSL2 Release、bge-small-zh INT8 512 维、4 线程、无 LLM。完整表格、优化说明、打包细节与复现见 **[docs/performance.md](docs/performance.md)**。
+口径：x86_64 WSL2 Release、bge-small-zh INT8 512 维、4 线程、无 LLM。完整表格、优化说明、打包细节与复现见 **[docs/08-performance.md](docs/08-performance.md)**。
 
 | 项 | 实测 |
 |---|---|
@@ -163,12 +178,12 @@ edge-mem remove --session old-session-123 --config config.ini         # 批量�
 
 ## 模型替换与选型（摘要）
 
-三类模型只改 `config.ini`，不用重编译。完整配置项、换模型步骤与小模型实测见 **[docs/models.md](docs/models.md)**。
+三类模型只改 `config.ini`，不用重编译。完整配置项、换模型步骤与小模型实测见 **[docs/07-models.md](docs/07-models.md)**。
 
 | 角色 | 关键配置 | 默认 / 已验证 | 可替换为 |
 |---|---|---|---|
 | Embedding | `[edge] embedding_model_path` `tokenizer_path` `embedding_threads` | bge-small-zh-v1.5 ONNX INT8（512 维） | 任意 BERT/WordPiece ONNX + `tokenizer.json`（如 bge-small-en 384 维；换模型后需重建库） |
-| LLM（提取 + System-2 消解 + 座舱） | `[api] local_url` `llm_model` `no_think` `extract_no_think` `enable_thinking` `timeout_sec` | qwen3-4b-q4_k_m（微调） | 任意 OpenAI 兼容服务；实测 **Qwen3-0.6B**（0.48 GB）与 **Qwen3.5-0.8B**（0.54 GB）可只改配置接入：链路能跑通，但提取/消解质量明显弱于 4B 微调（详见 models.md） |
+| LLM（提取 + System-2 消解 + 座舱） | `[api] local_url` `llm_model` `no_think` `extract_no_think` `enable_thinking` `timeout_sec` | qwen3-4b-q4_k_m（微调） | 任意 OpenAI 兼容服务；实测 **Qwen3-0.6B**（0.48 GB）与 **Qwen3.5-0.8B**（0.54 GB）可只改配置接入：链路能跑通，但提取/消解质量明显弱于 4B 微调（详见 07-models.md） |
 | VLM（Q9 座舱） | `[api] vlm_url` `vlm_model` | Qwen3-VL-4B-Instruct Q4_K_M | 任意 OpenAI 兼容视觉服务 |
 
 > 不配 LLM（`local_url=` 留空）时 `fact` 直写、`recall`、`import`/`export`、`mcp`/`serve` 全部可用，是最省的选择；对话提取仍建议 4B 微调。
@@ -193,8 +208,8 @@ cp -r skills/edge-mem-memory ~/.claude/skills/     # Codex：~/.agents/skills/
 ```
 
 - **身份绑定在服务端**：`--owner/--scope` 启动时确定，工具参数无法越权读写其他 owner 的记忆；`--token`（或 `EDGE_MEM_SERVE_TOKEN`）开启后所有 HTTP 端点需 `Authorization: Bearer <token>`。
-- **验证**：`python3 test/mcp_http_smoke.py --bin build/edge-mem`（116 项）；`python3 test/cli_smoke.py --bin build/edge-mem`（86 项）；`test/opencode_e2e.py` 真实 OpenCode CLI 7 轮（记住→纠正→跨会话召回→回溯→忘记→提示注入）。
-- 完整配置（Cursor / Claude Desktop / OpenCode、Streamable HTTP、HTTP API 表、安全说明、排查）见 [docs/agent_integration.md](docs/agent_integration.md)；Skill 源文件见 [skills/edge-mem-memory/SKILL.md](skills/edge-mem-memory/SKILL.md)。
+- **验证**：`python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem`（116 项）；`python3 test/scripts/cli_smoke.py --bin build/edge-mem`（86 项）；`test/scripts/opencode_e2e.py` 真实 OpenCode CLI 7 轮（记住→纠正→跨会话召回→回溯→忘记→提示注入）。
+- 完整配置（Cursor / Claude Desktop / OpenCode、Streamable HTTP、HTTP API 表、安全说明、排查）见 [docs/06-agent-integration.md](docs/06-agent-integration.md)；Skill 源文件见 [skills/edge-mem-memory/SKILL.md](skills/edge-mem-memory/SKILL.md)。
 
 ## 应用示例：座舱助手
 
@@ -211,12 +226,12 @@ make -j8 cockpit_assistant                                    # 构建（需 EDG
 ./cockpit_assistant chat --owner 张三                          # 交互式
 ```
 
-> 消解/提取有已知误差、治理是访问控制不是加密、caption 误读风险等完整边界，见[设计文档 §15](docs/memory_v2_design.md)、[Q9 方案 §5](docs/q9_multimodal_plan.md) 与 [docs/models.md](docs/models.md)。
+> 消解/提取有已知误差、治理是访问控制不是加密、caption 误读风险等完整边界，见[设计文档 §15](docs/03-memory-design.md)、[Q9 方案 §5](docs/04-multimodal-q9.md) 与 [docs/07-models.md](docs/07-models.md)。
 
 ## 许可与致谢
 
 - **代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)**（source-available，**禁止商业使用**）：个人学习/研究/实验/ hobby 项目，以及慈善、教育、公共研究、公共安全/健康、环保、政府机构等非营利使用均被允许；**任何商业用途（含公司内部业务使用、商业产品/服务集成）需另行获得书面商业授权**（联系仓库作者）。完整条款见 [`LICENSE`](LICENSE)（含 `Required Notice` 行，再分发须随附）。
 - 说明：更早的历史提交曾以 MIT 发布（已发布版本的授权不可撤回，但不适用于之后的版本）；`src/legacy/` 内来自上游/第三方的代码保留其原始许可，署名见 `src/legacy/NOTICE`；模型文件本身适用其各自的上游许可（见下）。
-- 模型来源（均为本地推理，零 API 成本）：embedding 用 bge-small-zh-v1.5 ONNX INT8（英文评测用 bge-small-en-v1.5）；消解/提取用 qwen3-4b-q4_k_m（「Checkpoint 500 Merged」微调 checkpoint，非 stock instruct，llama-server）；Q9 caption 用 Qwen3-VL-4B-Instruct Q4_K_M。模型文件不随本仓库分发，替换方式见 [docs/models.md](docs/models.md)。
+- 模型来源（均为本地推理，零 API 成本）：embedding 用 bge-small-zh-v1.5 ONNX INT8（英文评测用 bge-small-en-v1.5）；消解/提取用 qwen3-4b-q4_k_m（「Checkpoint 500 Merged」微调 checkpoint，非 stock instruct，llama-server）；Q9 caption 用 Qwen3-VL-4B-Instruct Q4_K_M。模型文件不随本仓库分发，替换方式见 [docs/07-models.md](docs/07-models.md)。
 - 上游参考 [MIRIX](https://github.com/Mirix-AI/MIRIX)（多类型记忆分类）；旧桌面端第三方代码署名见 `src/legacy/NOTICE`。
 - 评测基准 [LongMemEval](https://github.com/xiaowu0162/LongMemEval)（MIT）；demo 与 M4 评测帧来自 Wikimedia Commons（署名见 [docs/frames/ATTRIBUTION.md](docs/frames/ATTRIBUTION.md) 与 `bench/eval/m4_frames.json`）。

@@ -1,7 +1,7 @@
 # bench/ — 基准与评测脚本一览
 
 > 数字均由仓库内程序在 **Jetson Orin（dog）实跑**生成。测量纪律与踩坑记录保留在各脚本头 docstring。
-> 结论落点：F1–F3 见 [../docs/orin_edge_plan.md](../docs/orin_edge_plan.md) §6；Q2/Q4 见 [../docs/memory_v2_design.md](../docs/memory_v2_design.md) §5/§6；Q9 M4 见 [../docs/q9_multimodal_plan.md](../docs/q9_multimodal_plan.md) §8.7。
+> 结论落点：F1–F3 见 [../docs/05-orin-edge.md](../docs/05-orin-edge.md) §6；Q2/Q4 见 [../docs/03-memory-design.md](../docs/03-memory-design.md) §5/§6；Q9 M4 见 [../docs/04-multimodal-q9.md](../docs/04-multimodal-q9.md) §8.7。
 
 ## 脚本一览
 
@@ -24,5 +24,5 @@
 | `eval/` | 评测场景集：`resolve_scenarios.json`（Q2 30 场景）、`authority_scenarios.json`（Q9 M2 18 冲突场景）、`typed_retrieval(_v2).json`（Q3）、`m4_frames.json`（Q9 14 帧，含真值/许可证/作者）、`*_eval.json`（三域检索标注） |
 | `results/` | 实测结果归档：f1/f2/f3（原型期）+ 三域 INT8/FP32 检索评测 |
 | `data/` | 外部数据（**已 gitignore，按需下载**）：LongMemEval + 英文模型 `models-en/`（bge-small-en-v1.5 INT8） |
-| `cockpit_demo_script.json` / `cockpit_demo_store.json` | 座舱 demo 的脚本化对话与种子库（线上转录的来源，见 [../docs/cockpit_demo_transcript.md](../docs/cockpit_demo_transcript.md)） |
+| `cockpit_demo_script.json` / `cockpit_demo_store.json` | 座舱 demo 的脚本化对话与种子库（线上转录的来源，见 [../docs/13-cockpit-demo-transcript.md](../docs/13-cockpit-demo-transcript.md)） |
 | `parity_strings.txt` | 对拍字符串集（zh/en/混排/标点/emoji/ja/ko） |

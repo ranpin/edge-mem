@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # 端侧记忆系统只编活跃四层：app（CLI）/ memory（api + core）/ infra（embedding +
 # llm + storage）。旧 MIRIX 桌面系统（多模态采集 + CLIP、Qt GUI、HTTP API、9 个
 # agent、12 个 v1 记忆 manager）已于 2026-10-22 整体移入 src/legacy/ 并**移出
-# 构建**——代码留盘仅作参考，不再编译进 edge_mem_lib。详见 docs/architecture.md
+# 构建**——代码留盘仅作参考，不再编译进 edge_mem_lib。详见 docs/01-architecture.md
 # 「v1 设计遗产与未来方向」。
 #
 #   端侧（Orin，默认）：  cmake ..                          # EDGE_MEM_ENABLE_EDGE=ON
@@ -151,10 +151,8 @@ endif()
 # ============================================================================
 # 可执行文件与测试（全部 v2、legacy-free）
 # ----------------------------------------------------------------------------
-# Q1–Q7 闸门测试 + 端侧 embedding 基础设施测试 + edge-mem CLI。
-# 旧 v1/P3-P4 时代依赖 legacy 的测试（test_memory_orchestrator /
-# test_retrieval_eval / test_system_initialization / test_embedding_comprehensive /
-# test_chat_with_model 及 CAPTURE 系列）已随 legacy 移出构建，文件留盘于 test/。
+# 活跃测试源码在 test/cpp/（Q1–Q9 闸门 + 基础设施 + 意图路由）；Python 冒烟/基准脚本在
+# test/scripts/；旧 v1/P3-P4 时代依赖 legacy 的测试已随 legacy 移出构建，留档于 test/legacy/。
 # ============================================================================
 
 # ---- 始终构建（不依赖 onnxruntime）----
@@ -164,46 +162,46 @@ set(EDGE_MEM_ALWAYS_TESTS
     test_intent_routing
 )
 foreach(t ${EDGE_MEM_ALWAYS_TESTS})
-    add_executable(${t} test/${t}.cpp)
+    add_executable(${t} test/cpp/${t}.cpp)
     target_link_libraries(${t} edge_mem_lib)
 endforeach()
 
 # ---- 端侧（依赖 onnxruntime，随 EDGE 开关）----
 if(EDGE_MEM_ENABLE_EDGE)
     # 端侧 ONNX embedding 对拍工具 + TextEmbeddingGenerator 接线验证
-    add_executable(test_embed_parity test/test_embed_parity.cpp)
+    add_executable(test_embed_parity test/cpp/test_embed_parity.cpp)
     target_link_libraries(test_embed_parity edge_mem_lib)
 
-    add_executable(test_edge_embedding test/test_edge_embedding.cpp)
+    add_executable(test_edge_embedding test/cpp/test_edge_embedding.cpp)
     target_link_libraries(test_edge_embedding edge_mem_lib)
 
     # Q1：v2 记忆存储（独立 memory 表 + 显式 CRUD + 非破坏性版本化）
-    add_executable(test_edge_memory_store test/test_edge_memory_store.cpp)
+    add_executable(test_edge_memory_store test/cpp/test_edge_memory_store.cpp)
     target_link_libraries(test_edge_memory_store edge_mem_lib)
 
     # Q2：五操作消解（三层判定 + System-1 覆盖率 + 五分类准确率）
-    add_executable(test_memory_resolver test/test_memory_resolver.cpp)
+    add_executable(test_memory_resolver test/cpp/test_memory_resolver.cpp)
     target_link_libraries(test_memory_resolver edge_mem_lib)
 
     # Q3：类型特化检索 vs 单一策略基线（hit@1 对照 + 意图识别准确率）
-    add_executable(test_typed_retrieval test/test_typed_retrieval.cpp)
+    add_executable(test_typed_retrieval test/cpp/test_typed_retrieval.cpp)
     target_link_libraries(test_typed_retrieval edge_mem_lib)
 
     # Q5：LongMemEval turn 级检索评测（recall@k / MRR），英文模型 config-only swap
-    add_executable(test_longmemeval_retrieval test/test_longmemeval_retrieval.cpp)
+    add_executable(test_longmemeval_retrieval test/cpp/test_longmemeval_retrieval.cpp)
     target_link_libraries(test_longmemeval_retrieval edge_mem_lib)
 
     # Q7：治理三元标签过滤 + 强度衰减淘汰（episodic 先淘汰 / procedural 最后）
-    add_executable(test_memory_governance test/test_memory_governance.cpp)
+    add_executable(test_memory_governance test/cpp/test_memory_governance.cpp)
     target_link_libraries(test_memory_governance edge_mem_lib)
 
     # Q9：authority 参与消解决策（observed > asserted > inferred，低不得静默覆盖高）
     #     + source_image 视觉溯源列。A/B 部分是纯函数、无需模型即可验证闸门真值表。
-    add_executable(test_multimodal_authority test/test_multimodal_authority.cpp)
+    add_executable(test_multimodal_authority test/cpp/test_multimodal_authority.cpp)
     target_link_libraries(test_multimodal_authority edge_mem_lib)
 
     # Q9 · M2 端到端：真实「System-2（本地 LLM）→ 闸门 → 落库」链路（需 :8099 qwen3-4b）
-    add_executable(test_authority_e2e test/test_authority_e2e.cpp)
+    add_executable(test_authority_e2e test/cpp/test_authority_e2e.cpp)
     target_link_libraries(test_authority_e2e edge_mem_lib)
 
     # Q6：edge-mem CLI——八命令串完整管线（提取→消解→存储→检索→更新→删除→历史→统计）

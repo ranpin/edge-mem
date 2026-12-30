@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """P2 embedding 对拍参照：Python (tokenizers + onnxruntime) 侧。
 
-与 test/test_embed_parity.cpp 用同一个 INT8 模型、同一份字符串、同样的右侧 padding，
+与 test/cpp/test_embed_parity.cpp 用同一个 INT8 模型、同一份字符串、同样的右侧 padding，
 输出同格式（每行一个 L2 归一化向量，空格分隔）。期望两边余弦 ≈1.0000。
 
 用法: python3 embed_parity.py <tokenizer.json> <model.onnx> <strings.txt> <out.txt> [threads]

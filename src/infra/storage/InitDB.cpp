@@ -12,7 +12,7 @@ bool InitDB::initializeDatabase(const std::string& dbPath) {
         return false;
     }
 
-    // ---- v2 端侧记忆表（docs/memory_v2_design.md §10）----
+    // ---- v2 端侧记忆表（docs/03-memory-design.md §10）----
     // 刻意**不加** user/agent/session 外键：recall_memory 那三个外键配合
     // StorageManager::initialize() 里的 PRAGMA foreign_keys=ON，曾让 P3 首跑
     // 40/40 条写入全部违约失败（修法见 MemoryOrchestrator::ensureDefaultEntities）。
@@ -21,7 +21,7 @@ bool InitDB::initializeDatabase(const std::string& dbPath) {
     // 注：v1 的 12 张表（user/agent/session/core_memory_block/episodic_memory/
     // semantic_memory/procedural_memory/resource_memory/knowledge_vault/
     // archival_memory/recall_memory/audit_log）已随 legacy 代码移出构建
-    // （2026-10-22），不再由本函数创建；见 docs/architecture.md「v1 设计遗产」。
+    // （2026-10-22），不再由本函数创建；见 docs/01-architecture.md「v1 设计遗产」。
     std::string createMemoryTable = R"(
         CREATE TABLE IF NOT EXISTS memory (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,7 +58,7 @@ bool InitDB::initializeDatabase(const std::string& dbPath) {
         }
     }
 
-    // ---- Q9 幂等迁移：source_image（docs/q9_multimodal_plan.md §1.3）----
+    // ---- Q9 幂等迁移：source_image（docs/04-multimodal-q9.md §1.3）----
     // 新库上面的 CREATE TABLE 已含该列，此检查为 no-op；Q9 之前建的旧库走 ALTER 补列。
     // 与 source_session/source_turn 同属「这条记忆从哪来」的溯源列，刻意不进 metadata
     // JSON（§10：可查字段不进 JSON，否则查询变成 C++ 里解析 JSON）。

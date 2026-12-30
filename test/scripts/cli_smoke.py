@@ -2,7 +2,7 @@
 """edge-mem CLI 回归冒烟（自带 mock OpenAI 服务，不需要真实 4B LLM / GPU）。
 
 用法:
-  python3 test/cli_smoke.py [--bin build/edge-mem]
+  python3 test/scripts/cli_smoke.py [--bin build/edge-mem]
                            [--embedding-model /opt/models/bge-small-zh/model_int8.onnx]
                            [--tokenizer /opt/models/bge-small-zh/tokenizer.json]
 
@@ -25,7 +25,7 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.dirname(os.path.dirname(HERE))
 PASSED = 0
 
 

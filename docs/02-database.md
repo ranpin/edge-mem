@@ -1,6 +1,6 @@
 # 数据库设计（v2 端侧记忆系统）
 
-> 本文描述 **edge-mem v2 记忆系统**的数据模型。v2 只用一张 `memory` 表；旧 MIRIX v1 的 14 张表（user/agent/session/recall_memory/…）已随 legacy 代码移出构建，其旧文档归档于 `src/legacy/docs/`。权威设计与依据见 [memory_v2_design.md](memory_v2_design.md) §10。
+> 本文描述 **edge-mem v2 记忆系统**的数据模型。v2 只用一张 `memory` 表；旧 MIRIX v1 的 14 张表（user/agent/session/recall_memory/…）已随 legacy 代码移出构建，其旧文档归档于 `src/legacy/docs/`。权威设计与依据见 [03-memory-design.md](03-memory-design.md) §10。
 
 ## 概述
 
@@ -67,7 +67,7 @@ CREATE INDEX IF NOT EXISTS idx_memory_scope          ON memory(scope);
 - **episodic**：带时间戳的事件，不可变；检索时做时间衰减、淘汰时优先。
 - **procedural**：技能/规则，可被精化 → UPDATE；淘汰时最后。
 
-类型特化检索（意图路由 + 同类型加权 + episodic 时间衰减）见 [memory_v2_design.md](memory_v2_design.md) §7，实现在 `MemoryStore::recallTyped`。
+类型特化检索（意图路由 + 同类型加权 + episodic 时间衰减）见 [03-memory-design.md](03-memory-design.md) §7，实现在 `MemoryStore::recallTyped`。
 
 ## 向量检索
 

@@ -1,6 +1,6 @@
 # 系统架构文档
 
-> 本文描述 **v2 端侧记忆系统（edge-mem）** 的分层架构。旧 MIRIX 桌面多模态系统已整体归入 `src/legacy/` 并**移出构建**（隔离不删），见文末「遗留代码」。权威设计方案与实测数据见 [memory_v2_design.md](memory_v2_design.md)。
+> 本文描述 **v2 端侧记忆系统（edge-mem）** 的分层架构。旧 MIRIX 桌面多模态系统已整体归入 `src/legacy/` 并**移出构建**（隔离不删），见文末「遗留代码」。权威设计方案与实测数据见 [03-memory-design.md](03-memory-design.md)。
 
 ## 概述
 
@@ -59,7 +59,7 @@ edge-mem 是跑在 **Jetson Orin** 上的端侧多类型 Agent 记忆系统：�
   两种传输共用这一层，行为一致；身份由服务启动参数绑定，不接受工具参数覆盖。
 - `mcp/` + `server/`——`edge-mem mcp`（MCP stdio，JSON-RPC 2.0 按行）与 `edge-mem serve`
   （POSIX socket 的 HTTP JSON API + 无状态 MCP Streamable HTTP `POST /mcp`）；`McpHandler`
-  为两者共用的协议核心。接入文档见 [agent_integration.md](agent_integration.md)。
+  为两者共用的协议核心。接入文档见 [06-agent-integration.md](06-agent-integration.md)。
 - `cockpit/cockpit_assistant`——**座舱助手**：一个带记忆的车载对话应用，在座舱场景里点亮 SUPERSEDE 版本化、episodic/procedural 类型特化检索、多驾驶员治理拦截。它只依赖 `MemorySystem` 门面 + `QwenAPI`（回复生成），core/infra 一行不动——是「应用可替换、门面稳定」的活证明（在线演示见 [cockpit.html](cockpit.html)）。
 
 评测 harness（`test/`、`bench/`）也属这一层——它们是记忆系统的消费方，不是记忆系统本身。新增 agent 集成（客户端配置、Skill、语言绑定）都只是在这一层新增一个依赖 `MemorySystem` 的薄壳。

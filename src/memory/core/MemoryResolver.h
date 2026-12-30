@@ -8,7 +8,7 @@
 class QwenAPI;
 
 // ============================================================================
-// Q2 五操作消解（docs/memory_v2_design.md §5 三层消解）
+// Q2 五操作消解（docs/03-memory-design.md §5 三层消解）
 // ----------------------------------------------------------------------------
 // System-1（确定性，不调模型）：
 //   score < θ_new(0.50)  → CREATE
@@ -33,7 +33,7 @@ struct ResolveDecision {
     float similarity = 0.f;    // 与最相似已有记忆的余弦分数
     bool usedLlm = false;      // 是否走了 System-2
     std::string reason;        // 判定理由 / LLM 原始输出（调试用）
-    // ---- Q9 authority 闸门（docs/q9_multimodal_plan.md §1.4）----
+    // ---- Q9 authority 闸门（docs/04-multimodal-q9.md §1.4）----
     bool blockedByAuthority = false;   // 低可信度候选被拦下 → 改为并存 CREATE
     int blockedTargetId = 0;           // 被拦下时原本要操作的高可信度记忆 id
     bool authorityPromoted = false;    // UPDATE 因候选 authority 更高而升级为 SUPERSEDE
@@ -49,7 +49,7 @@ public:
 
     // 三层消解：只决策，不写库。authority = 候选记忆的来源可信度（Q9 闸门用）；
     // sourceImage = 视觉来源帧路径——**非空时同图批次内的记忆不参与比对**：同一张图
-    // 拆出的多条事实是同一时刻的互补观察，不应互相取代（q9_multimodal_plan.md §8.6
+    // 拆出的多条事实是同一时刻的互补观察，不应互相取代（04-multimodal-q9.md §8.6
     // 问题 1：实测「车内安装了儿童安全座椅」被同图的「座椅上贴有TAKTRA标签」作废）。
     // outEmbedding 非空时回填候选文本的 embedding（ingest 落库时复用，避免同一文本算两遍向量）。
     ResolveDecision resolve(const std::string& candidate, MemoryType type,
@@ -79,7 +79,7 @@ public:
     static void applyAuthorityGate(ResolveDecision& d, const Memory& target,
                                    const std::string& candAuthority);
 
-    // 标定阈值（docs/memory_v2_design.md §5，从实测分布推导，勿拍脑袋改）
+    // 标定阈值（docs/03-memory-design.md §5，从实测分布推导，勿拍脑袋改）
     static constexpr float kThetaNew = 0.50f;
     static constexpr float kThetaDup = 0.999f;
     static constexpr int   kSystem2TopK = 3;   // 喂给 System-2 的候选记忆条数

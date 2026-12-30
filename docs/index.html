@@ -275,7 +275,7 @@
 
       <!-- ===== 演示二：座舱助手应用（真实转录回放）===== -->
       <div id="demo-ck" class="demo-panel">
-        <p class="panel-note">每一步都是 <code>cockpit_assistant</code> 在 Orin 上的<b>真实输出</b>（2026-10-23 录制）。左侧是驾驶员与助手的对话，右侧是这一轮的<b>记忆操作</b>（检索到什么、治理拦截了什么、写入了什么），下方是<b>记忆库全库状态</b>——每轮后 memory 表里哪些记忆新增（绿）、哪些失效（红删除线）、哪些对当前驾驶员不可见（🔒），数据来自 <code>--dump</code> 的真实全库快照。点「下一轮」逐轮回放。完整真实转录见 <a href="./cockpit_demo_transcript.md" style="color:var(--ds-accent)">cockpit_demo_transcript.md</a>。</p>
+        <p class="panel-note">每一步都是 <code>cockpit_assistant</code> 在 Orin 上的<b>真实输出</b>（2026-10-23 录制）。左侧是驾驶员与助手的对话，右侧是这一轮的<b>记忆操作</b>（检索到什么、治理拦截了什么、写入了什么），下方是<b>记忆库全库状态</b>——每轮后 memory 表里哪些记忆新增（绿）、哪些失效（红删除线）、哪些对当前驾驶员不可见（🔒），数据来自 <code>--dump</code> 的真实全库快照。点「下一轮」逐轮回放。完整真实转录见 <a href="./13-cockpit-demo-transcript.md" style="color:var(--ds-accent)">13-cockpit-demo-transcript.md</a>。</p>
         <div class="player">
           <div class="chat">
             <div class="chat__h">对话</div>
@@ -324,7 +324,7 @@
         <div class="stat"><div class="v">3.7<small>%</small></div><div class="k">提取编造率上界<br>（受约束 JSON，LongMemEval）</div></div>
         <div class="stat"><div class="v">0.96<small>7</small></div><div class="k">三域 recall@4<br>同一二进制零改码</div></div>
       </div>
-      <p class="note">Q1–Q7 闸门全部在 Orin 真机跑通：版本化 CRUD（Q1，41/41 单测）、五操作消解（Q2，五分类 70% / 可记四类 84% / 目标定位 14/14）、类型特化检索（Q3，v2 基准 hit@1 +31.2pp、episodic 3/8→8/8）、受约束提取（Q4，编造率 3.7%）、LongMemEval 英文模型 config-only swap（Q5，dim 384、5/5）、多驾驶员治理（Q7，GovernanceFilter owner/scope/authority 过滤 + 强度衰减淘汰 + strict fail-closed，<code>test_memory_governance</code> 全过）。详见 <a href="https://github.com/ranpin/edge-mem/blob/main/docs/memory_v2_design.md">docs/memory_v2_design.md</a>。</p>
+      <p class="note">Q1–Q7 闸门全部在 Orin 真机跑通：版本化 CRUD（Q1，41/41 单测）、五操作消解（Q2，五分类 70% / 可记四类 84% / 目标定位 14/14）、类型特化检索（Q3，v2 基准 hit@1 +31.2pp、episodic 3/8→8/8）、受约束提取（Q4，编造率 3.7%）、LongMemEval 英文模型 config-only swap（Q5，dim 384、5/5）、多驾驶员治理（Q7，GovernanceFilter owner/scope/authority 过滤 + 强度衰减淘汰 + strict fail-closed，<code>test_memory_governance</code> 全过）。详见 <a href="https://github.com/ranpin/edge-mem/blob/main/docs/03-memory-design.md">docs/03-memory-design.md</a>。</p>
 
       <p class="sub">设计取舍的实测佐证 · 为什么用精确检索、INT8 embedding</p>
       <p class="sec-note" style="margin:0 0 4px">下面两组数字来自一个独立的 Python/faiss 原型（<a href="https://github.com/ranpin/edge-agent-memory">edge-agent-memory</a>，完整基准与复现见其仓库），<b>非 edge-mem 自身 C++/SQLite 实现的测量</b>——绝对值不直接迁移，但结论与 edge-mem 的设计选择一致，作为「为什么这么选」的实测依据。</p>
@@ -496,7 +496,7 @@
         </div>
       </div>
       <p class="ds-figcap">图 1 · 记忆生命周期全链路（全程本地离线）：提取 → 消解 → 版本化存储 → 类型化检索 → 治理过滤 → 座舱应用</p>
-      <p class="sec-note">记忆生命周期全程在本地完成：提取 → 消解 → 存储 → 检索 → 更新 → 删除 → 版本回溯。座舱域天然把这些机制变成「看得见、且非它不可」的功能——而不是一个套了记忆库的聊天机器人。细节见 <a href="https://github.com/ranpin/edge-mem/blob/main/docs/memory_v2_design.md">docs/memory_v2_design.md</a>（含诚实边界与复现）。</p>
+      <p class="sec-note">记忆生命周期全程在本地完成：提取 → 消解 → 存储 → 检索 → 更新 → 删除 → 版本回溯。座舱域天然把这些机制变成「看得见、且非它不可」的功能——而不是一个套了记忆库的聊天机器人。细节见 <a href="https://github.com/ranpin/edge-mem/blob/main/docs/03-memory-design.md">docs/03-memory-design.md</a>（含诚实边界与复现）。</p>
       <p><b>各机制输入输出</b>：提取——对话轮（user/assistant 消息对 + 会话上下文）→ 候选事实集（受约束 JSON，每条含 text/type/owner/scope）；消解——候选事实 + 库内同类型记忆 → 五分类决策（CREATE/UPDATE/REINFORCE/SUPERSEDE/NOOP）+ target_id；检索——自然语言查询 → Top-K 记忆（意图路由 + 类型加权 + 时间衰减）；治理——驾驶员身份 + 记忆三标签（owner/scope/authority）→ 可见性过滤（strict fail-closed）。</p>
       <div class="ds-tablewrap">
         <table class="ds-table">

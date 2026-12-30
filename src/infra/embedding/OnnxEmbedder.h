@@ -11,7 +11,7 @@
 // 的 include 路径，只有 OnnxEmbedder.cpp 需要。这样记忆层（2618 行 manager）完全
 // 不感知 onnxruntime 的存在。
 //
-// 刻意跑 CPU：把 GPU 整块留给 LLM（F1 实测 INT8 单线程 10.8ms 已够，见 docs/orin_edge_plan.md）。
+// 刻意跑 CPU：把 GPU 整块留给 LLM（F1 实测 INT8 单线程 10.8ms 已够，见 docs/05-orin-edge.md）。
 class OnnxEmbedder {
 public:
     OnnxEmbedder();

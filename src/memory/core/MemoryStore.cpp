@@ -449,7 +449,7 @@ std::vector<Memory> MemoryStore::recall(const std::string& query, int topK,
 }
 
 // ---------------------------------------------------------------------------
-// Q3：类型特化检索（docs/memory_v2_design.md §7）
+// Q3：类型特化检索（docs/03-memory-design.md §7）
 // ---------------------------------------------------------------------------
 // 英文关键词匹配：不区分大小写，按整词/短语边界匹配（避免 "ago" 命中 "dragon"）。
 // 仅处理 ASCII 词，中文查询不走这里。
@@ -591,7 +591,7 @@ bool MemoryStore::remove(int id) {
 // 非破坏性替换：新记录写入并 supersedes=oldId，旧记录标 valid_until + superseded_by。
 // 依据 Graphiti 的边失效（32k⭐）；绕开 Mem0 论文 DELETE 分支不插入新事实的缺口。
 // Q9：authorityOverride 非空时新记录用它，否则继承旧记录的 authority——observed 取代
-// asserted 时新记录必须带 observed（docs/q9_multimodal_plan.md §1.4）。
+// asserted 时新记录必须带 observed（docs/04-multimodal-q9.md §1.4）。
 bool MemoryStore::supersede(int oldId, const std::string& newContent, int* newIdOut,
                             const std::string& authorityOverride,
                             const std::string& sourceImage) {
@@ -670,7 +670,7 @@ bool MemoryStore::reinforce(int id, float strengthDelta) {
 }
 
 // ---------------------------------------------------------------------------
-// Q7：强度衰减 + 按强度淘汰（docs/memory_v2_design.md §9）
+// Q7：强度衰减 + 按强度淘汰（docs/03-memory-design.md §9）
 // ---------------------------------------------------------------------------
 // 有效强度 = strength × exp(-age_days/τ)，age 从 updated_at 算（reinforce/update 刷新它，
 // 被强化的记忆衰减更慢）；updated_at 缺则退 created_at，再缺退 valid_from。

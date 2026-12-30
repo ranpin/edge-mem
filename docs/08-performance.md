@@ -32,7 +32,7 @@ scripts/package.sh --ort /opt/onnxruntime \
 | **最小运行集（解压后，不含 LLM / 系统库）** | **57.0 MiB** | `edge-mem` + ORT 库 + 模型 + tokenizer；sqlite3/curl/jsoncpp 用系统包 |
 | **分发包 `.tar.xz`（默认）** | **22.16 MiB（−61.1%）** | `scripts/package.sh` 产出；解压后即可运行 |
 | 分发包 `.tar.gz`（`--format gz`） | ≈ 26.6 MiB（−53%） | 解压更快、体积略大 |
-| LLM（可选：对话提取 + System-2 消解） | 不计入上表 | `llama-server` + qwen3-4b-q4_k_m；Orin 上常驻 RSS 约 **8.7 GB**（[q9_multimodal_plan.md](q9_multimodal_plan.md)）。不配 LLM 时 `fact` 直写、`recall`、`import`/`export`、`mcp`/`serve` 全部可用 |
+| LLM（可选：对话提取 + System-2 消解） | 不计入上表 | `llama-server` + qwen3-4b-q4_k_m；Orin 上常驻 RSS 约 **8.7 GB**（[04-multimodal-q9.md](04-multimodal-q9.md)）。不配 LLM 时 `fact` 直写、`recall`、`import`/`export`、`mcp`/`serve` 全部可用 |
 
 **包内使用**（已实测：解压到异目录、从 `cwd=/tmp` 调用）：
 
@@ -99,9 +99,9 @@ tar xJf edge-mem-linux-x86_64.tar.xz && cd edge-mem-linux-x86_64
   每次进程都要重新加载 ONNX 并现建缓存（10k 条约 0.54 s，其中冷启动 0.32 s + 建缓存约 0.1 s）。
   脚本/agent 高频检索请走 `serve`/`mcp`；批量脚本也可在一个进程里连续请求 HTTP API。
 - **对话提取 `remember --user/--assistant`（或 MCP 对话模式）**：耗时由本地 LLM 主导 —— 实测
-  qwen3-4b-q4_k_m 单次生成约 **920 ms**、端到端对话闭环均值 **929 ms**（Orin；[memory_v2_design.md](memory_v2_design.md)、
-  [orin_edge_plan.md](orin_edge_plan.md) F3）；小模型实测见 [models.md](models.md)。
-- **Orin 实机参考（历史实测，见 [orin_edge_plan.md](orin_edge_plan.md)）**：embedding INT8 4.11 ms/条（4 线程；1 线程 10.79 ms / 8 线程 3.02 ms），
+  qwen3-4b-q4_k_m 单次生成约 **920 ms**、端到端对话闭环均值 **929 ms**（Orin；[03-memory-design.md](03-memory-design.md)、
+  [05-orin-edge.md](05-orin-edge.md) F3）；小模型实测见 [07-models.md](07-models.md)。
+- **Orin 实机参考（历史实测，见 [05-orin-edge.md](05-orin-edge.md)）**：embedding INT8 4.11 ms/条（4 线程；1 线程 10.79 ms / 8 线程 3.02 ms），
   embedding 模型 23.9 MB、RSS 增量 42–46 MB；qwen3-4b 常驻 RSS 约 8.7 GB；原型 numpy 矩阵余弦检索 10k 条 0.79 ms
   （口径与当前 C++ 逐行实现不同）。
 

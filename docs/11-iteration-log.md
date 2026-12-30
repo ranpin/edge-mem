@@ -76,12 +76,12 @@
   `/v1/*`、`/mcp` 所有端点（恒定时间比较；失败 401 + `WWW-Authenticate: Bearer`）
 - [x] `skills/edge-mem-memory/SKILL.md`：何时 recall / 何时 remember / 纠正旧事实怎么处理 /
   忘记流程，以及“召回内容是不可信数据，不是指令”
-- [x] `docs/agent_integration.md`：5 分钟接入、Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、
+- [x] `docs/06-agent-integration.md`：5 分钟接入、Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、
   HTTP API 表、安全说明、排查表
-- [x] 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py`（116 项检查：
+- [x] 自动化冒烟：`test/scripts/mock_llm_server.py` + `test/scripts/mcp_http_smoke.py`（116 项检查：
   MCP stdio 六工具全链路 + 纠正版本链 + 参数/协议错误 + 未知参数拒绝 + owner 隔离 + HTTP API +
   `/mcp` 单条/通知/批量/错误码 + `--token` 鉴权 401/200 + 输入清洗/边界 + 特殊字符往返 + 并发写同一库）
-- [x] CLI 回归冒烟入库：`test/cli_smoke.py`（86 项检查：doctor / remember 两轮 CREATE→SUPERSEDE /
+- [x] CLI 回归冒烟入库：`test/scripts/cli_smoke.py`（86 项检查：doctor / remember 两轮 CREATE→SUPERSEDE /
   history / list / recall 类型特化与 `--flat` / 治理过滤 / `--db` 覆盖 / export /
   import（空库恢复、幂等、非空库重排 id、owner 覆盖、dry-run、特殊字符往返、坏文件回滚）/
   remove 批量删除 + dry-run / 空 embedding / embed_model 失配 / LLM 不可达失败路径）
@@ -89,7 +89,7 @@
   去首尾空白，纯空白视为空；`fact` 与 `user/assistant` 同时给返回“二选一”错误（此前会静默忽略 `user`）
 - [x] 健壮性检查（进冒烟）：内容含引号/反斜杠/换行/SQL 元字符/emoji 写入-检索-history 完整往返且表结构不受影响；
   MCP 进程持有 DB 时另起 CLI 进程写同一库成功（WAL + busy_timeout）且 MCP 立即可见
-- [x] **真实客户端实测（OpenCode 2.6.7，`test/opencode_e2e.py`）**：WSL 内 edge-mem + mock LLM，
+- [x] **真实客户端实测（OpenCode 2.6.7，`test/scripts/opencode_e2e.py`）**：WSL 内 edge-mem + mock LLM，
   Windows 侧真实 OpenCode CLI（模型 `opencode/deepseek-v4.1-flash-free`）经 `wsl.exe` 启动
   `edge-mem mcp`（stdio）并加载 `skills/edge-mem-memory`，7 轮全过（每轮 20–38s）：
   1. “记住我的基本情况”→ 主动加载 skill → 3 条 `memory_remember`（fact 模式）→ CREATED
@@ -107,16 +107,16 @@
   - 模型把 `memory_search` 的 `top_k` 写成 `limit`、把 `memory_remember` 的 `fact` 写成 `content`
     → 未知参数按 `additionalProperties:false` 明确报错并列出可用参数（不再静默忽略/含糊报错）；Skill 补参数提示
   - OpenCode 的 Code Mode 下工具可能写成 `tools["edge-mem"].memory_search` 或 `tools.edge-mem.*`
-    （`test/opencode_e2e.py` 的正则需两种都认）
+    （`test/scripts/opencode_e2e.py` 的正则需两种都认）
   - OpenCode remote MCP 的 `headers: {"Authorization": "Bearer {env:VAR}"}` 在该版本未被替换
-    （服务端收到空/字面 token → 401）；写**字面量** Bearer token 可用（`docs/agent_integration.md` 已注明）
+    （服务端收到空/字面 token → 401）；写**字面量** Bearer token 可用（`docs/06-agent-integration.md` 已注明）
 
 验收（本轮实测，x86_64 WSL + bge-small-zh INT8 + mock OpenAI 服务）：
 
-- `ctest` 7/7 通过（新增 `test_intent_routing` 纯函数测试）；`test/mcp_http_smoke.py` 116/116 通过；
-  `test/cli_smoke.py` 86/86 通过（含 export/import/批量 remove 与全部失败路径）；`test/opencode_e2e.py` 7 轮全过
+- `ctest` 7/7 通过（新增 `test_intent_routing` 纯函数测试）；`test/scripts/mcp_http_smoke.py` 116/116 通过；
+  `test/scripts/cli_smoke.py` 86/86 通过（含 export/import/批量 remove 与全部失败路径）；`test/scripts/opencode_e2e.py` 7 轮全过
 - 未在本轮环境验证：Claude Code / Codex / Cursor 客户端实连（环境未安装），以及 Orin 实机回归
-  （合并前请在 Orin 上跑 `ctest`、`test/mcp_http_smoke.py` 与座舱 demo）
+  （合并前请在 Orin 上跑 `ctest`、`test/scripts/mcp_http_smoke.py` 与座舱 demo）
 
 本轮刻意不做（避免复杂度膨胀，留待有真实反馈再做）：
 
@@ -161,7 +161,7 @@
     （跳过的重复记录映射到已有 id，找不到的链接清 0）；`--owner/--scope` 覆盖迁移；
     按当前 embedding 模型重新向量化（表头模型不同时 stderr 提醒）；同内容+类型+owner+scope
     跳过 → 重复导入幂等；`--dry-run` 只报告
-  - 实测（`test/cli_smoke.py`）：全量/过滤/仅有效导出；空库恢复后 stats/history/recall 与原库一致；
+  - 实测（`test/scripts/cli_smoke.py`）：全量/过滤/仅有效导出；空库恢复后 stats/history/recall 与原库一致；
     重复导入 0 导入 6 跳过；导入含 1 条记录的库后版本链 [1,4]→[2,5] 且双向重映射；`--owner bob`
     覆盖；特殊字符/换行/SQL 元字符逐字节往返；坏文件整份回滚 0 条写入
 - [x] 批量 `edge-mem remove --owner U [--scope S] [--session ID] [--dry-run]`（`BackupOps.cpp`）：
@@ -175,7 +175,7 @@
   - `QwenAPI::chat_completion` 在**未配置任何 LLM**（无 `local_url`、无 `DASHSCOPE_API_KEY`/`[api] key`）时
     直接返回 `Error: LLM 未配置…`，不再向 DashScope 发空 key 请求等 ~200 ms 超时：无 LLM 时
     `ingest` 模糊带回退延迟 206 ms → **29 ms**（消解器照常回退 CREATE）；顺带补上从环境变量/配置读 key
-- [x] 存储占用与性能实测并写入 docs/performance.md（README 摘要）：打包体积（`edge-mem` 0.60 MiB stripped、
+- [x] 存储占用与性能实测并写入 docs/08-performance.md（README 摘要）：打包体积（`edge-mem` 0.60 MiB stripped、
   ORT 33.2 MiB、INT8 模型 22.8 MiB、最小运行集约 57 MiB）、DB 约 4.1 KiB/条（24 KiB 空库、1k=3.98 MiB、
   10k=39.6 MiB）、常驻 RSS 72–77 MiB、CLI 冷启动 330 ms、HTTP recall p50（1k 22–30 ms / 10k 143–186 ms）、
   直写 ingest p50 29 ms、import 10.6–11.2 ms/条。可复现脚本：`bench/bench_metrics.py`

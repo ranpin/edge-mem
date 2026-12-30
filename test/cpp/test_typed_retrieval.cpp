@@ -16,7 +16,7 @@
 // ----------------------------------------------------------------------------
 // 基线   = recall()：纯余弦、全类型一起搜、不加权（v1 的单一策略）。
 // 类型特化 = recallTyped()：查询意图识别 → 同类型加权 ×kTypeBoost + episodic 时间衰减。
-// 闸门（docs/memory_v2_design.md §7）：类型特化的 Recall@1 是否高于基线。
+// 闸门（docs/03-memory-design.md §7）：类型特化的 Recall@1 是否高于基线。
 // 同时单独报意图识别准确率——它是类型路由的前提，错了加权就会帮倒忙。
 //
 // 用法: test_typed_retrieval [benchmark.json] [db路径]

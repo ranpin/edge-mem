@@ -11,7 +11,7 @@ class StorageManager;
 class TextEmbeddingGenerator;
 
 // ============================================================================
-// v2 端侧记忆存储（docs/memory_v2_design.md）
+// v2 端侧记忆存储（docs/03-memory-design.md）
 // ----------------------------------------------------------------------------
 // 与 v1 的 MemoryOrchestrator 的区别：
 //   - 用独立的 `memory` 表（无 user/agent/session 外键，避开 P3 那个 40/40 全失败的坑）
@@ -69,7 +69,7 @@ const char* memoryTypeName(MemoryType t);
 bool memoryTypeFromName(const std::string& s, MemoryType& out);
 const char* memoryActionName(MemoryAction a);
 
-// Q7：治理三元标签过滤器（docs/memory_v2_design.md §8）。三字段均可选，
+// Q7：治理三元标签过滤器（docs/03-memory-design.md §8）。三字段均可选，
 // empty() 时不过滤（向后兼容）。检索/列举时按 owner/scope/authority 做访问控制，
 // 是「命中 scope=private → 原文不出设备」这条隐私路由的第一道闸。
 //
@@ -118,7 +118,7 @@ public:
                                bool includeHistory = false,
                                const GovernanceFilter& gov = {});
 
-    // ---- Q3：类型特化检索（docs/memory_v2_design.md §7）----
+    // ---- Q3：类型特化检索（docs/03-memory-design.md §7）----
     // detectQueryIntent：关键词判查询意图（优先级 episodic > procedural > semantic）。
     // recallTyped：按意图给同类型记忆加权（×kTypeBoost）+ episodic 时间衰减后重排；
     //   对照基线是 recall()（纯余弦、全类型一起搜、不加权）。
@@ -151,7 +151,7 @@ public:
                    const std::string& sourceImage = "");
     bool reinforce(int id, float strengthDelta = 1.0f);   // 等价重述：只提升 strength，不改内容
 
-    // ---- Q7：强度衰减 + 按强度淘汰（docs/memory_v2_design.md §9）----
+    // ---- Q7：强度衰减 + 按强度淘汰（docs/03-memory-design.md §9）----
     // 有效强度 = strength × exp(-age_days / kStrengthTauDays)，age 从 updated_at 算
     // （reinforce/update 会刷新 updated_at ⇒ 被强化的记忆衰减更慢、更耐淘汰）。
     static float effectiveStrength(const Memory& m);

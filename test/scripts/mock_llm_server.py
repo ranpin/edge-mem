@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """本地 mock OpenAI 兼容服务（供 MCP / HTTP / CLI 冒烟测试用，无 GPU、无需真实 4B LLM）。
 
-用法: python3 test/mock_llm_server.py [port]
+用法: python3 test/scripts/mock_llm_server.py [port]
 实现 GET /health 与 POST /v1/chat/completions；按 prompt 关键字返回固定的
 提取（memory-extraction module）与消解（消解器）JSON，其余请求返回普通文本。
 """

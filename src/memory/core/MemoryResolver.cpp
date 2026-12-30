@@ -53,7 +53,7 @@ MemoryResolver::MemoryResolver(MemoryStore& store, QwenAPI* llm)
     : store_(store), llm_(llm) {}
 
 // ---------------------------------------------------------------------------
-// Q9：authority 优先级闸门（docs/q9_multimodal_plan.md §1.4）
+// Q9：authority 优先级闸门（docs/04-multimodal-q9.md §1.4）
 // 此前 authority 只用于治理过滤（MemoryStore.cpp 的 `AND authority = ?`），从不参与
 // 消解；多模态引入 observed 来源后，让它第一次参与决策。纯函数 + public static，
 // 便于无 LLM 时离线单测（System-2 回退 CREATE 时闸门逻辑仍可独立验证）。
@@ -115,7 +115,7 @@ ResolveDecision MemoryResolver::resolve(const std::string& candidate, MemoryType
 
     // 与同类型、当前有效的记忆比对（不含历史版本；消解只关心现行记忆）。
     // Q9：sourceImage 非空时**过滤掉同一张图批次的记忆**——同一张图拆出的多条事实是
-    // 同一时刻的互补观察，不应互相取代（q9_multimodal_plan.md §8.6 问题 1：实测
+    // 同一时刻的互补观察，不应互相取代（04-multimodal-q9.md §8.6 问题 1：实测
     // 「车内安装了儿童安全座椅」被同图的「座椅上贴有TAKTRA标签」SUPERSEDE 作废）。
     // 多取一些再过滤，避免过滤后丢掉真正该比对的跨来源记忆。
     const int searchK = sourceImage.empty() ? kSystem2TopK : kSystem2TopK * 4;

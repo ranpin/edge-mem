@@ -13,7 +13,7 @@
 // 文本 embedding 生成器（v2 端侧主链只用单参 generateTextEmbedding(text)）。
 // 2026-10-22 起与 legacy 解耦：原对 legacy/infra-alt 的 ModelManager / CLIPProcessor
 // 依赖（多模态图像描述、云端 omni 路径）随桌面多模态系统一起移出构建，见
-// docs/architecture.md「v1 设计遗产」。
+// docs/01-architecture.md「v1 设计遗产」。
 //
 // 可用性契约（迭代 1）：没有真实后端时 ready()=false、error() 给出修复方法；
 // 不再生成 tanh 哈希“模拟 embedding”让系统假装就绪（那会让所有检索静默出错）。

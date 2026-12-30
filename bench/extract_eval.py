@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Q4 提取阶段评测：本地 4B 受约束 JSON 提取 → 测查全 + 编造率（LongMemEval has_answer 金标）。
 
-设计依据 docs/memory_v2_design.md §6/§12：
+设计依据 docs/03-memory-design.md §6/§12：
 - 提取 = Mem0 式，把对话经本地 LLM 抽成受约束 JSON 数组（text/type/owner/scope），非自由文本。
 - 查全（recall）= 抽取的事实集是否覆盖金标 answer（answer 的 content token 被某条事实覆盖的比例）。
 - 编造率（fabrication）= 抽取事实里「词汇不落地」的比例——事实的 content token 有多少出现在源对话里；

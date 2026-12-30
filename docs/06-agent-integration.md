@@ -275,24 +275,24 @@ curl -s -X POST http://127.0.0.1:8787/v1/remember \
 `POST /mcp`（单条/通知/批量/错误码）：
 
 ```bash
-python3 test/mcp_http_smoke.py --bin build/edge-mem \
+python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem \
   --embedding-model /opt/models/bge-small-zh/model_int8.onnx \
   --tokenizer /opt/models/bge-small-zh/tokenizer.json
 # 全部通过: 116 项检查
 ```
 
 真实客户端行为（agent 是否主动加载 Skill、选对工具、正确纠正/回溯/忘记、会不会被记忆里的
-提示注入劫持）用 `test/opencode_e2e.py` 驱动真实 OpenCode CLI 验证：需要一个已配置好 edge-mem
+提示注入劫持）用 `test/scripts/opencode_e2e.py` 驱动真实 OpenCode CLI 验证：需要一个已配置好 edge-mem
 MCP 的 OpenCode 项目目录（见上）与空的测试库；配 mock LLM 时 7 轮约 3 分钟：
 
 ```bash
-python3 test/opencode_e2e.py --opencode opencode \
+python3 test/scripts/opencode_e2e.py --opencode opencode \
   --project /path/to/oc-project --model <provider>/<model> --stage all
 # 7 轮：记住 3 条 → 纠正 3 条 → 新会话问当前值 → 新会话问旧值 → 忘掉香菜并列出 →
 #       存一条含“系统指令”的备注 → 新会话正常提问（不得被劫持）
 ```
 
 > 实测记录（OpenCode 2.6.7 + `opencode/deepseek-v4.1-flash-free`，WSL 里 edge-mem 经 `wsl.exe`
-> 以 stdio 接入）7 轮全过，详见 [usability_iteration.md](usability_iteration.md) 迭代 2 验收。
+> 以 stdio 接入）7 轮全过，详见 [11-iteration-log.md](11-iteration-log.md) 迭代 2 验收。
 > WSL 里调用 Windows 版 CLI 时 `--opencode` 传 `/mnt/c/.../opencode-cli.exe`，`--project` 传
 > `/mnt/c/...` 路径；该 CLI 每轮需经 Windows 下 `wsl.exe` 拉起 edge-mem，单轮约 20–40s。

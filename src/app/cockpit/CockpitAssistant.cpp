@@ -16,7 +16,7 @@
 namespace {
 
 // Q9：受约束 caption prompt（V4 持久状态式，2026-10-25 在 dog 上对 4 个变体实测选定）。
-//   解决 docs/q9_multimodal_plan.md §4 记录的张力，并修掉一个更深的坑：
+//   解决 docs/04-multimodal-q9.md §4 记录的张力，并修掉一个更深的坑：
 //
 //   🔴 caption 的**语法框架决定提取器判的记忆类型**，而类型决定 authority 闸门能否触发
 //   ——resolver 只在**同类型内**比对（searchByEmbedding 带 type 过滤）。驾驶员口述天然
@@ -45,7 +45,7 @@ constexpr const char* kCaptionPrompt =
 // 为什么这能挡住漂移：实测同一张座椅图，V4 叙述式硬读出「PARENTA」，而中性定向复读
 // 一致回答「看不清」⇒ 两者不一致 ⇒ 该文字字段不可信 ⇒ 降为 inferred。
 // ⚠️ 已知上限：**挡不住「稳定误读」**——speed20 两种 prompt 都读「2.0」，自一致性
-// 原理上抓不到「一致地读错」（见 q9_multimodal_plan.md §8.7）。
+// 原理上抓不到「一致地读错」（见 04-multimodal-q9.md §8.7）。
 constexpr const char* kVerifyPrompt =
     "请只读出这张图片中出现的文字和数字，逐个准确读出，"
     "看不清的写「看不清」，不要描述其它内容。";

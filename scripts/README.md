@@ -13,4 +13,4 @@ scripts/package.sh --ort /opt/onnxruntime \
 
 - 实测（x86_64，2026-12-30）：解压目录 57.0 MiB → `tar.xz` **22.16 MiB（−61.1%）**、`tar.gz` ≈26.6 MiB（−53%）。
 - 若 `--build` 目录下已有 `edge-mem` 则直接使用，否则先用 CMake Release 构建 `edge-mem`。
-- 包内使用与口径见 [../docs/performance.md](../docs/performance.md)。
+- 包内使用与口径见 [../docs/08-performance.md](../docs/08-performance.md)。

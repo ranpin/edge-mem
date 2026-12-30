@@ -50,7 +50,7 @@ edge-mem extract --user "我住在杭州，开一辆深蓝色的车" --config co
 
 | 模型 | Q4_K_M 大小 | 思考模式 / 配置 | 实测结果 |
 |---|---|---|---|
-| **qwen3-4b-q4_k_m**（当前默认） | ~2.5 GB | `/no_think` 软开关；微调 checkpoint；默认配置 | 五分类 70%、可记四类 84%（Orin，见 [memory_v2_design.md](memory_v2_design.md)） |
+| **qwen3-4b-q4_k_m**（当前默认） | ~2.5 GB | `/no_think` 软开关；微调 checkpoint；默认配置 | 五分类 70%、可记四类 84%（Orin，见 [03-memory-design.md](03-memory-design.md)） |
 | **Qwen3-0.6B**（`Qwen_Qwen3-0.6B-Q4_K_M.gguf`） | **0.48 GB** | 保持 `no_think=0, extract_no_think=0`（**开思考**）。加 `/no_think` 时实测提取直接返回 `[]`；`enable_thinking=0` 同样弱 | 可配置接入并跑通 `doctor`/`extract`/`remember`。开思考时首次提取输出过错误 JSON（`{"text": "location": "杭州"...` → 明确报“不是合法 JSON 数组”），后续能出 JSON 但中英混杂、误译（如 香菜→scallion）、类型标错；System-2 一次解析失败回退 CREATE。**不建议依赖其提取/消解质量**，适合轻量对话或只接 `fact` 直写 |
 | **Qwen3.5-0.8B**（`Qwen3.5-0.8B-Q4_K_M.gguf`） | 0.54 GB | **必须** `enable_thinking=0, no_think=0, extract_no_think=0`（默认思考且无 `/no_think` 软开关） | 不关思考：思考内容占满 `max_tokens`、`content` 为空（实测 60 s 超时 / “LLM 返回空响应”）；设 `enable_thinking=0` 后：`extract` 5–7 s、`remember` 5–13 s，返回合法 JSON（把“住杭州+开深蓝车”合并成 1 条、类型全标 semantic）；纠正轮把“车换红色+吃香菜”合并成 1 条并 UPDATED 了错的旧记录、漏掉“搬到上海”。**链路可用，质量明显弱于 4B 微调** |
 | Qwen3-1.7B / Qwen3-4B（通用 stock） | ~1.1 / ~2.5 GB | `/no_think` | 未在本轮实测；同系列中间档/通用版，替换微调 4B 时建议 `extract_no_think=1` 并实测 |

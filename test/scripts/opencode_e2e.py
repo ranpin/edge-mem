@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """用真实 OpenCode CLI 对 edge-mem MCP + Skill 做端到端实测（人工/冒烟用，非 ctest）。
 
-与 test/mcp_http_smoke.py（协议级、确定性）互补：本脚本让真实 agent 模型自己决定
+与 test/scripts/mcp_http_smoke.py（协议级、确定性）互补：本脚本让真实 agent 模型自己决定
 何时加载 skill、调用哪些 edge-mem 工具、写入什么措辞，用来验证 skills/edge-mem-memory/SKILL.md
 与工具描述在真实客户端里的效果（检索、纠正、回溯、忘记、提示注入）。
 
 前提：
   1. 一个已配置好 edge-mem MCP server 的 OpenCode 项目目录（opencode.json 里 mcp.servers.edge-mem
      指向 `edge-mem mcp --config ... --db ...`，并加载本仓库 skills/ 目录）；
-  2. 该 DB 初始为空；若配合 mock LLM，`test/mock_llm_server.py` 需在运行（本脚本的提示词与
+  2. 该 DB 初始为空；若配合 mock LLM，`test/scripts/mock_llm_server.py` 需在运行（本脚本的提示词与
      mock 的固定规则匹配：杭州/深蓝色/不吃香菜 → 上海/红色/吃香菜）；
   3. OpenCode CLI 可用（`opencode` 在 PATH，或 --opencode 指定；Windows 桌面版可传
      opencode-cli.exe 的路径；在 WSL 里可直接调 /mnt/c/... 路径）。
 
 用法：
-  python3 test/opencode_e2e.py --opencode opencode --project /path/to/oc-project \
+  python3 test/scripts/opencode_e2e.py --opencode opencode --project /path/to/oc-project \
       --model provider/model [--stage all|1|2|3]
 
 阶段 1：记住 3 条事实 → 同会话纠正 3 条（应 SUPERSEDE，旧值保留）

@@ -1,8 +1,8 @@
 # edge-mem 已实现需求总览（状态清单）
 
 > 截至 2026-12-30。逐项列出**已经实现并有验证**的能力、入口与验证方式，以及**尚未做**的事项。
-> 设计/实测原始记录见 [memory_v2_design.md](memory_v2_design.md)、[q9_multimodal_plan.md](q9_multimodal_plan.md)；
-> 迭代过程见 [usability_iteration.md](usability_iteration.md)；接入见 [agent_integration.md](agent_integration.md)。
+> 设计/实测原始记录见 [03-memory-design.md](03-memory-design.md)、[04-multimodal-q9.md](04-multimodal-q9.md)；
+> 迭代过程见 [11-iteration-log.md](11-iteration-log.md)；接入见 [06-agent-integration.md](06-agent-integration.md)。
 
 图例：`[x]` 已实现并验证；`[~]` 部分实现；`[ ]` 未做。
 
@@ -54,10 +54,10 @@
 | HTTP 可选鉴权 `--token` / `EDGE_MEM_SERVE_TOKEN`（Bearer，恒定时间比较，覆盖 `/health` `/v1/*` `/mcp`） | [x] | `HttpServer.cpp` | `mcp_http_smoke`（401/200）；OpenCode remote 带 token 连接成功 |
 | 召回内容“数据非指令”包装 + 提示注入防护 | [x] | `EdgeMemService::context`、`SKILL.md` 安全规则 | OpenCode e2e 第 6/7 轮实测未被劫持 |
 | `skills/edge-mem-memory/SKILL.md`：何时检索/记住/纠正/忘记/安全规则/参数名提示 | [x] | `skills/edge-mem-memory/SKILL.md` | OpenCode 实测主动加载并遵循 |
-| `docs/agent_integration.md`：Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、HTTP API、安全、排查 | [x] | 文档 | OpenCode 配置经实测；其余客户端未实连 |
-| 自动化冒烟：`test/mock_llm_server.py` + `test/mcp_http_smoke.py` | [x] | `test/` | 116/116 |
-| 真实客户端端到端：`test/opencode_e2e.py`（OpenCode 2.6.7 + mock LLM） | [x] | `test/` | 7 轮全过（记住→纠正→跨会话召回→回溯→忘记→注入→复查） |
-| CLI 回归冒烟（已入库）：`test/cli_smoke.py` | [x] | `test/` | 86/86 |
+| `docs/06-agent-integration.md`：Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、HTTP API、安全、排查 | [x] | 文档 | OpenCode 配置经实测；其余客户端未实连 |
+| 自动化冒烟：`test/scripts/mock_llm_server.py` + `test/scripts/mcp_http_smoke.py` | [x] | `test/scripts/` | 116/116 |
+| 真实客户端端到端：`test/scripts/opencode_e2e.py`（OpenCode 2.6.7 + mock LLM） | [x] | `test/scripts/` | 7 轮全过（记住→纠正→跨会话召回→回溯→忘记→注入→复查） |
+| CLI 回归冒烟（已入库）：`test/scripts/cli_smoke.py` | [x] | `test/scripts/` | 86/86 |
 
 ## 4. 迭代 3：检索与写入质量（部分完成）
 
@@ -78,13 +78,13 @@
 | JSONL 导出 `edge-mem export [FILE\|-] [--owner U] [--scope S] [--valid-only]`（表头含 embedding 模型/维度；含失效版本与版本链） | [x] | `src/app/cli/BackupOps.cpp` | `cli_smoke`（全量/过滤/仅有效/stdout 纯 JSONL） |
 | JSONL 导入 `edge-mem import FILE\|- [--owner U] [--scope S] [--dry-run]`：空库原样恢复 id/版本链；非空库重排 id 并重映射链；按当前 embedding 重新向量化；重复跳过；坏文件整份回滚 | [x] | 同上 | `cli_smoke`（空库恢复、幂等、非空重排 [2,5]、owner 覆盖、dry-run、特殊字符往返、回滚） |
 | 批量删除 `edge-mem remove --owner U [--scope S] [--session ID] [--dry-run]`（至少给 `--owner` 或 `--session`），随后 WAL checkpoint(TRUNCATE) + VACUUM | [x] | 同上 | `cli_smoke`（dry-run、按 session、按 owner、只给 --scope 拒绝） |
-| 存储占用与性能指标（打包体积 / DB 体积 / RSS / recall/ingest/import/MCP 延迟） | [x] | `bench/bench_metrics.py`，数字见 docs/performance.md（README 摘要） | 本轮实测（x86_64 WSL，Release）；Orin 引用历史文档 |
+| 存储占用与性能指标（打包体积 / DB 体积 / RSS / recall/ingest/import/MCP 延迟） | [x] | `bench/bench_metrics.py`，数字见 docs/08-performance.md（README 摘要） | 本轮实测（x86_64 WSL，Release）；Orin 引用历史文档 |
 | 未配置 LLM 时快速失败（`QwenAPI` 不再发空 key 云请求；ingest 回退 206ms→29ms） | [x] | `src/infra/llm/QwenAPI.cpp` | 基准实测 + 冒烟 |
 | HTTP Bearer 鉴权 `--token` | [x] | 见迭代 2 | `mcp_http_smoke`、OpenCode |
 | 来源标签（user/assistant/tool/web/vision）+ 写入信任策略 + 注入语料集闸门 | [ ] | 现有 authority 三级参与消解闸门；来源列需改表结构/迁移 | — |
 | `scope=private` 落盘加密（SQLCipher/信封） | [ ] | 需引入依赖；当前 SQLite 明文（`secure_delete=ON` 仅清零删除页） | — |
 | 结构化日志与指标（ingest 延迟、System-1 覆盖率、LLM 回退率、DB 体积） | [ ] | — | — |
-| Q8 端到端三臂评测（edge-mem vs 朴素 RAG vs 无记忆） | [ ] | 方案见 [e2e_qa_plan.md](e2e_qa_plan.md)，未开工 | — |
+| Q8 端到端三臂评测（edge-mem vs 朴素 RAG vs 无记忆） | [ ] | 方案见 [12-e2e-qa-plan.md](12-e2e-qa-plan.md)，未开工 | — |
 
 ## 6. 验证矩阵（2026-12-30，WSL x86_64 + bge-small-zh INT8 + mock LLM）
 
@@ -92,10 +92,10 @@
 |---|---|---|
 | 构建 | 全新拷贝 `cmake -DEDGE_MEM_ENABLE_EDGE=ON -DEDGE_MEM_ONNXRUNTIME_ROOT=... && cmake --build` | 成功，0 warning |
 | 确定性测试 | `cd build && ctest --output-on-failure` | **7/7** |
-| MCP + HTTP 冒烟 | `python3 test/mcp_http_smoke.py --bin build/edge-mem` | **116/116** |
-| CLI 回归冒烟 | `python3 test/cli_smoke.py --bin build/edge-mem` | **86/86** |
-| 真实客户端（OpenCode 2.6.7） | `python3 test/opencode_e2e.py --opencode ... --project ... --model ...` | **7/7 轮**（改名为 memlink 时实测；改为 edge-mem 后验证连接 `mcp connected server=edge-mem tools=6`，7 轮完整重跑因免费模型配额 429 暂缓） |
-| 存储/性能基准 | `python3 bench/bench_metrics.py --bin build/edge-mem` | 见 docs/performance.md（README 摘要） |
+| MCP + HTTP 冒烟 | `python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem` | **116/116** |
+| CLI 回归冒烟 | `python3 test/scripts/cli_smoke.py --bin build/edge-mem` | **86/86** |
+| 真实客户端（OpenCode 2.6.7） | `python3 test/scripts/opencode_e2e.py --opencode ... --project ... --model ...` | **7/7 轮**（改名为 memlink 时实测；改为 edge-mem 后验证连接 `mcp connected server=edge-mem tools=6`，7 轮完整重跑因免费模型配额 429 暂缓） |
+| 存储/性能基准 | `python3 bench/bench_metrics.py --bin build/edge-mem` | 见 docs/08-performance.md（README 摘要） |
 | 真实小模型（llama.cpp b13815） | Qwen3-0.6B / Qwen3.5-0.8B Q4_K_M | 已实跑：0.6B 可用但提取质量不稳；3.5-0.8B 需 `enable_thinking=0`，链路跑通、质量弱于 4B |
 | 真实 LLM（qwen3-4b 微调） | — | 未在本轮环境验证（只有 mock）；Orin 历史实测见设计文档 |
 | Orin（aarch64）实机 | — | 未回归（当前无 Orin）；合并前需在 Orin 跑 `ctest` + 两个冒烟脚本 + 座舱 demo |
@@ -109,7 +109,7 @@
 | 写入加速：消解阶段 embedding 复用（只算一次向量） | [x] | `MemoryResolver::resolve(..., outEmbedding)` → `MemoryStore::ingestText(..., precomputedEmb)` | ingest p50 29→11.1 ms |
 | 打包脚本 + 压缩分发（>50% 体积减少） | [x] | `scripts/package.sh` → `.tar.xz` **22.16 MiB（−61.1%）** / `.tar.gz` ≈26.6 MiB；解压 57.0 MiB | 解压到异目录跑通 doctor/ingest/recall |
 | 包内相对路径（模型/分词器相对 config 目录解析） | [x] | `ConfigManager::resolveEdgeAssetPath` | 打包验证（cwd=/tmp） |
-| 模型只改配置替换：`llm_model`/`vlm_model`/`no_think`/`extract_no_think`/`enable_thinking` | [x] | `ConfigManager`、`MemoryExtractor`、`MemoryResolver`、`CockpitAssistant`、`QwenAPI` | 真实 llama-server + Qwen3-0.6B / Qwen3.5-0.8B 实测（见 docs/models.md）；mock 冒烟全过 |
+| 模型只改配置替换：`llm_model`/`vlm_model`/`no_think`/`extract_no_think`/`enable_thinking` | [x] | `ConfigManager`、`MemoryExtractor`、`MemoryResolver`、`CockpitAssistant`、`QwenAPI` | 真实 llama-server + Qwen3-0.6B / Qwen3.5-0.8B 实测（见 docs/07-models.md）；mock 冒烟全过 |
 | 小模型补齐：Qwen3-0.6B（0.48GB）与 Qwen3.5-0.8B（0.54GB）接入与实测 | [x] | 文档 + 配置；无需改代码 | 链路可跑通；质量低于 4B 微调（如实记录，不推荐替代 4B 做提取/消解） |
 | 许可证：禁止商用 | [x] | `LICENSE` = PolyForm Noncommercial 1.0.0（含 Required Notice）；README 同步 | 文本核对；历史 MIT 版本不追溯；legacy 第三方保留原许可 |
 
