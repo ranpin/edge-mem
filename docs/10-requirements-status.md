@@ -55,7 +55,7 @@
 | 召回内容“数据非指令”包装 + 提示注入防护 | [x] | `EdgeMemService::context`、`SKILL.md` 安全规则 | OpenCode e2e 第 6/7 轮实测未被劫持 |
 | `skills/edge-mem-memory/SKILL.md`：何时检索/记住/纠正/忘记/安全规则/参数名提示 | [x] | `skills/edge-mem-memory/SKILL.md` | OpenCode 实测主动加载并遵循 |
 | `docs/06-agent-integration.md`：Claude Code / Codex / Cursor / Claude Desktop / OpenCode 配置、HTTP API、安全、排查 | [x] | 文档 | OpenCode 配置经实测；其余客户端未实连 |
-| 自动化冒烟：`test/scripts/mock_llm_server.py` + `test/scripts/mcp_http_smoke.py` | [x] | `test/scripts/` | 116/116 |
+| 自动化冒烟：`test/scripts/mock_llm_server.py` + `test/scripts/mcp_http_smoke.py` | [x] | `test/scripts/` | 117/117 |
 | 真实客户端端到端：`test/scripts/opencode_e2e.py`（OpenCode 2.6.7 + mock LLM） | [x] | `test/scripts/` | 7 轮全过（记住→纠正→跨会话召回→回溯→忘记→注入→复查） |
 | CLI 回归冒烟（已入库）：`test/scripts/cli_smoke.py` | [x] | `test/scripts/` | 86/86 |
 
@@ -92,7 +92,7 @@
 |---|---|---|
 | 构建 | 全新拷贝 `cmake -DEDGE_MEM_ENABLE_EDGE=ON -DEDGE_MEM_ONNXRUNTIME_ROOT=... && cmake --build` | 成功，0 warning |
 | 确定性测试 | `cd build && ctest --output-on-failure` | **7/7** |
-| MCP + HTTP 冒烟 | `python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem` | **116/116** |
+| MCP + HTTP 冒烟 | `python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem` | **117/117** |
 | CLI 回归冒烟 | `python3 test/scripts/cli_smoke.py --bin build/edge-mem` | **86/86** |
 | 真实客户端（OpenCode 2.6.7） | `python3 test/scripts/opencode_e2e.py --opencode ... --project ... --model ...` | **7/7 轮**（改名为 memlink 时实测；改为 edge-mem 后验证连接 `mcp connected server=edge-mem tools=6`，7 轮完整重跑因免费模型配额 429 暂缓） |
 | 存储/性能基准 | `python3 bench/bench_metrics.py --bin build/edge-mem` | 见 docs/08-performance.md（README 摘要） |
@@ -105,7 +105,7 @@
 
 | 需求 | 状态 | 入口 / 实现 | 验证 |
 |---|---|---|---|
-| 检索加速：embedding 常驻内存缓存 + 写穿同步 + 多进程 `data_version` 失效检测 | [x] | `MemoryStore`（`ensureEmbCache` / `cacheSyncRow` / `cacheEraseRow`） | `ctest` 7/7 + MCP 116 + CLI 86；基准：recall 1k 22–30→9.1 ms、10k 143–186→38.6 ms（p50） |
+| 检索加速：embedding 常驻内存缓存 + 写穿同步 + 多进程 `data_version` 失效检测 | [x] | `MemoryStore`（`ensureEmbCache` / `cacheSyncRow` / `cacheEraseRow`） | `ctest` 7/7 + MCP 117 + CLI 86；基准：recall 1k 22–30→9.1 ms、10k 143–186→38.6 ms（p50） |
 | 写入加速：消解阶段 embedding 复用（只算一次向量） | [x] | `MemoryResolver::resolve(..., outEmbedding)` → `MemoryStore::ingestText(..., precomputedEmb)` | ingest p50 29→11.1 ms |
 | 打包脚本 + 压缩分发（>50% 体积减少） | [x] | `scripts/package.sh` → `.tar.xz` **22.16 MiB（−61.1%）** / `.tar.gz` ≈26.6 MiB；解压 57.0 MiB | 解压到异目录跑通 doctor/ingest/recall |
 | 包内相对路径（模型/分词器相对 config 目录解析） | [x] | `ConfigManager::resolveEdgeAssetPath` | 打包验证（cwd=/tmp） |

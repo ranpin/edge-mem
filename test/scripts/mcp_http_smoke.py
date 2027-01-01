@@ -385,6 +385,9 @@ def test_mcp_stdio(bin_path, config_path, db_path):
         m.initialize()
         r = m.call("memory_list", {"include_invalid": True, "limit": 50})
         check(r["structuredContent"]["count"] == 0, "mallory list 看不到 alice 的记忆")
+        r = m.call("memory_stats", {})
+        check(r["structuredContent"]["total"] == 0 and r["structuredContent"]["valid"] == 0,
+              "mallory memory_stats 只统计自己身份（不泄露 alice 的计数）")
         r = m.call("memory_search", {"query": "用户住在哪里"})
         check(r["structuredContent"]["count"] == 0, "mallory search 看不到 alice 的记忆")
         r = m.call("memory_history", {"id": id_hangzhou})

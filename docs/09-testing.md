@@ -79,7 +79,7 @@ ctest --output-on-failure
 ## Agent 接入冒烟（自带 mock LLM，无需真实 4B / GPU）
 
 ```bash
-# MCP stdio + HTTP API + MCP Streamable HTTP 冒烟（116 项）
+# MCP stdio + HTTP API + MCP Streamable HTTP 冒烟（117 项）
 python3 ../test/scripts/mcp_http_smoke.py --bin ./edge-mem \
   --embedding-model /opt/models/bge-small-zh/model_int8.onnx \
   --tokenizer /opt/models/bge-small-zh/tokenizer.json
@@ -98,7 +98,7 @@ python3 ../test/scripts/cli_smoke.py --bin ./edge-mem \
 python3 ../test/scripts/mock_llm_server.py 18099   # 在 config.ini 设 local_url=http://127.0.0.1:18099
 ```
 
-当前基线（x86_64 WSL）：`ctest` **7/7**；`mcp_http_smoke.py` **116/116**；`cli_smoke.py` **86/86**；
+当前基线（x86_64 WSL）：`ctest` **7/7**；`mcp_http_smoke.py` **117/117**；`cli_smoke.py` **86/86**；
 `opencode_e2e.py` **7/7 轮**（真实 OpenCode CLI，需已配置好的 OpenCode 项目与空测试库；配 mock LLM 约 3 分钟；
 实测记录见 [11-iteration-log.md](11-iteration-log.md)）。
 

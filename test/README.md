@@ -34,7 +34,7 @@ test/
 
 | 脚本 | 用途 | 怎么跑 | 覆盖 / 产出 |
 |---|---|---|---|
-| `mcp_http_smoke.py` | MCP stdio + HTTP API + MCP Streamable HTTP 冒烟（自带 mock OpenAI 服务，随机空闲端口） | `python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem` | 116 项检查：6 工具全链路、纠正/版本链、协议与参数错误、owner 隔离、输入清洗、特殊字符、并发、`/mcp`、`--token` |
+| `mcp_http_smoke.py` | MCP stdio + HTTP API + MCP Streamable HTTP 冒烟（自带 mock OpenAI 服务，随机空闲端口） | `python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem` | 117 项检查：6 工具全链路、纠正/版本链、协议与参数错误、owner 隔离、输入清洗、特殊字符、并发、`/mcp`、`--token` |
 | `cli_smoke.py` | CLI 回归 + `export`/`import` + 批量 `remove` 冒烟（自带 mock OpenAI 服务） | `python3 test/scripts/cli_smoke.py --bin build/edge-mem` | 86 项检查：doctor、remember 两轮 CREATE→SUPERSEDE、history/list/recall、治理过滤、`--db`、备份恢复/重排/回滚、批量删除、失败路径 |
 | `mock_llm_server.py` | 本地 mock OpenAI 兼容服务（提取/消解固定响应） | `python3 test/scripts/mock_llm_server.py 18099` | `/health` + `/v1/chat/completions`；手动跑 CLI 时把 `config.ini` 的 `local_url` 指过来 |
 | `opencode_e2e.py` | 真实 OpenCode CLI 7 轮端到端（记住→纠正→跨会话召回→回溯→忘记→提示注入） | `python3 test/scripts/opencode_e2e.py --opencode opencode --project <已配置 MCP 的 OpenCode 项目> --model <provider>/<model>` | 需 OpenCode CLI 与已配置好的项目（mcp.servers 指向 `edge-mem mcp`）；配 mock LLM 约 3 分钟 |

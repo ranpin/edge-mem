@@ -258,7 +258,25 @@ Json::Value EdgeMemService::forget(int id, ServiceError& err) {
 }
 
 Json::Value EdgeMemService::stats() {
-    MemoryStats st = rt_.mem().stats();
+    // 只统计当前服务身份（owner/scope）名下的记忆，与 list/recall/history/forget 的隔离一致；
+    // 不再返回全库计数（多 owner 同库时会泄露别人的条数）。semantic/episodic/procedural 同 MemoryStore::stats
+    // 只计有效记忆。
+    MemoryStats st;
+    st.dim = rt_.mem().dim();
+    const std::vector<Memory> rows = rt_.mem().list(std::nullopt, 0, /*includeInvalid=*/true, rt_.gov());
+    for (const auto& m : rows) {
+        ++st.total;
+        if (m.valid) {
+            ++st.valid;
+            switch (m.type) {
+                case MemoryType::Semantic:   ++st.semantic;   break;
+                case MemoryType::Episodic:   ++st.episodic;   break;
+                case MemoryType::Procedural: ++st.procedural; break;
+            }
+        } else {
+            ++st.invalid;
+        }
+    }
     Json::Value j(Json::objectValue);
     j["total"] = st.total;
     j["valid"] = st.valid;

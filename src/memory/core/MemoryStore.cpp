@@ -606,6 +606,11 @@ bool MemoryStore::supersede(int oldId, const std::string& newContent, int* newId
     sqlite3* db = storage_.getDatabase();
     if (!db) return false;
 
+    // 事务：INSERT 新版本 + 把旧版本标失效必须原子。原先两条语句各自提交，若第二条失败/进程中断，
+    // 库里会留下「新旧两个同时有效」的版本链断裂；BEGIN IMMEDIATE 同时防止并发写者交叉。
+    if (sqlite3_exec(db, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) != SQLITE_OK) return false;
+    auto rollback = [&]() { sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr); };
+
     static const char* kInsert =
         "INSERT INTO memory (type, content, embedding, embed_model, strength, owner, scope, "
         " authority, valid_from, supersedes, source_session, source_turn, source_image) "
@@ -615,7 +620,10 @@ bool MemoryStore::supersede(int oldId, const std::string& newContent, int* newId
         authorityOverride.empty() ? old.authority : authorityOverride;
 
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(db, kInsert, -1, &stmt, nullptr) != SQLITE_OK) return false;
+    if (sqlite3_prepare_v2(db, kInsert, -1, &stmt, nullptr) != SQLITE_OK) {
+        rollback();
+        return false;
+    }
     sqlite3_bind_text(stmt, 1, memoryTypeName(old.type), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 2, newContent.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_blob(stmt, 3, blob.data(), static_cast<int>(blob.size()), SQLITE_TRANSIENT);
@@ -631,23 +639,33 @@ bool MemoryStore::supersede(int oldId, const std::string& newContent, int* newId
 
     const bool inserted = (sqlite3_step(stmt) == SQLITE_DONE);
     sqlite3_finalize(stmt);
-    if (!inserted) return false;
+    if (!inserted) {
+        rollback();
+        return false;
+    }
 
     const int newId = static_cast<int>(sqlite3_last_insert_rowid(db));
-    if (newIdOut) *newIdOut = newId;
 
     sqlite3_stmt* us = nullptr;
     if (sqlite3_prepare_v2(db,
             "UPDATE memory SET valid_until = datetime('now'), superseded_by = ?, "
-            " updated_at = datetime('now') WHERE id = ?", -1, &us, nullptr) != SQLITE_OK)
+            " updated_at = datetime('now') WHERE id = ?", -1, &us, nullptr) != SQLITE_OK) {
+        rollback();
         return false;
+    }
     sqlite3_bind_int(us, 1, newId);
     sqlite3_bind_int(us, 2, oldId);
     const bool marked = (sqlite3_step(us) == SQLITE_DONE);
     sqlite3_finalize(us);
+    if (!marked || sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
+        rollback();
+        return false;
+    }
+
+    if (newIdOut) *newIdOut = newId;
     cacheSyncRow(newId, &emb);   // 新版本（已知向量）
     cacheSyncRow(oldId);         // 旧版本（valid_until / superseded_by 变了）
-    return marked;
+    return true;
 }
 
 // 等价重述：只提升 strength（+ 递增 access_count），不改内容、不重算 embedding。

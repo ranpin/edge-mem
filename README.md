@@ -210,7 +210,7 @@ cp -r skills/edge-mem-memory ~/.claude/skills/     # Codex：~/.agents/skills/
 ```
 
 - **身份绑定在服务端**：`--owner/--scope` 启动时确定，工具参数无法越权读写其他 owner 的记忆；`--token`（或 `EDGE_MEM_SERVE_TOKEN`）开启后所有 HTTP 端点需 `Authorization: Bearer <token>`。
-- **验证**：`python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem`（116 项）；`python3 test/scripts/cli_smoke.py --bin build/edge-mem`（86 项）；`test/scripts/opencode_e2e.py` 真实 OpenCode CLI 7 轮（记住→纠正→跨会话召回→回溯→忘记→提示注入）。
+- **验证**：`python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem`（117 项）；`python3 test/scripts/cli_smoke.py --bin build/edge-mem`（86 项）；`test/scripts/opencode_e2e.py` 真实 OpenCode CLI 7 轮（记住→纠正→跨会话召回→回溯→忘记→提示注入）。
 - 完整配置（Cursor / Claude Desktop / OpenCode、Streamable HTTP、HTTP API 表、安全说明、排查）见 [docs/06-agent-integration.md](docs/06-agent-integration.md)；Skill 源文件见 [skills/edge-mem-memory/SKILL.md](skills/edge-mem-memory/SKILL.md)。
 
 ## 应用示例：座舱助手

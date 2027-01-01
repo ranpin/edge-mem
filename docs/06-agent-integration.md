@@ -278,7 +278,7 @@ curl -s -X POST http://127.0.0.1:8787/v1/remember \
 python3 test/scripts/mcp_http_smoke.py --bin build/edge-mem \
   --embedding-model /opt/models/bge-small-zh/model_int8.onnx \
   --tokenizer /opt/models/bge-small-zh/tokenizer.json
-# 全部通过: 116 项检查
+# 全部通过: 117 项检查
 ```
 
 真实客户端行为（agent 是否主动加载 Skill、选对工具、正确纠正/回溯/忘记、会不会被记忆里的

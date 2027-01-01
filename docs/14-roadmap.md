@@ -4,6 +4,22 @@
 > 对照成熟记忆系统（Mem0、Zep/Graphiti、Letta、Cognee、LangMem 等）的公开做法，
 > 给出**不重写内核、先补明显短板**的后续规划。日期：2026-12-30。
 
+## 0. 必要性复核（2027-01-01）：只做必要项
+
+按「没有实测痛点就不做」逐条复核本文与架构评审里的建议，**真正必须做的只有 2 处真实缺陷**（均为小改动，已完成）：
+
+| 已做 | 说明 | 验证 |
+|---|---|---|
+| `MemoryStore::supersede()` 事务化 | INSERT 新版本 + 把旧版本标失效放入同一 `BEGIN IMMEDIATE … COMMIT`；此前两条语句各自提交，中途失败/中断会留下新旧两个同时有效的版本 | `ctest` 7/7、`mcp_http_smoke` 117/117、`cli_smoke` 86/86 |
+| `EdgeMemService::stats()` 按服务身份统计 | MCP/HTTP 的 `memory_stats`/`/v1/stats` 只统计当前 owner/scope 名下记忆，不再返回全库计数（多 owner 同库时泄露他人条数）；CLI 的全局 `stats` 不变 | `mcp_http_smoke` 新增「mallory stats total=0」用例 |
+
+**暂不做（不是必须；出现对应实测问题或真正要做相关功能时再启动）**：
+
+- 架构类：单引擎 daemon + 薄传输、DI/去 `ConfigManager` 单例、`LlmClient` 接口抽象、拆 CMake 目标/公共头、检索管线抽象、结构化错误、指标/JSON 日志。
+- 数据/存储类：向量与元数据分表、schema 迁移脚手架（等真的要加列时再做）、时区显示、`--version`。
+- 行为类：CLI `recall` 默认作用域（现为文档化的 fail-open）、resolve→write 跨进程原子化（当前建议单写者使用；与 daemon 一起做才有意义）。
+- P1 功能项（混合检索、回归金标、批量消解、跨轮上下文、来源通道）：按 [10-requirements-status.md](10-requirements-status.md) 的待办优先级，等真实使用痛点或明确需求再动。
+
 ## 1. 先看成熟系统怎么做（我们能直接借鉴的部分）
 
 | 系统 | 核心做法 | 对我们的可借鉴点 |

@@ -84,7 +84,7 @@ tar xJf edge-mem-linux-x86_64.tar.xz && cd edge-mem-linux-x86_64
   之后只在内存里过滤 + 余弦；本连接的写入（ingest/update/remove/supersede/reinforce）就地同步缓存项，
   其它进程写同一库通过 SQLite `PRAGMA data_version` 检测并自动重建（`serve`/`mcp` 常驻 + CLI 并发写仍即时可见）。
 - **resolver → store 复用向量**：消解阶段算过的候选 embedding 落库时复用，写入只算一次向量。
-- 结果与逐行 SQL 版完全一致（同一 cosine、同一过滤条件；`ctest` 7/7 + MCP 116 项 + CLI 86 项复测全过）。
+- 结果与逐行 SQL 版完全一致（同一 cosine、同一过滤条件；`ctest` 7/7 + MCP 117 项 + CLI 86 项复测全过）。
 - 代价：检索缓存约 **+2 KiB/条**（10k 条 RSS 73→101 MiB）。**用 27 MiB 内存换 3–4 倍检索速度**。
 
 ### 怎么读这些数字
